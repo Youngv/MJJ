@@ -159,7 +159,11 @@
             return cfgCache;
         },
         get(p, fb) { const v = getPath(this.init(), p); return v === undefined ? fb : v; },
-        set(p, v) { setPath(this.init(), p, v); GM_setValue("settings", cfgCache); }
+        set(p, v) {
+            setPath(this.init(), p, v);
+            GM_setValue("settings", cfgCache);
+            scheduleSettingsBackup();
+        }
     };
 
     // ===== 网络 =====
@@ -404,7 +408,7 @@
         init(ctx) {
             const keywordsKey = 'nsx_advanced_keywords';
             const getMap = () => { try { return JSON.parse(localStorage.getItem(keywordsKey) || '{}'); } catch { return {}; } };
-            const saveMap = (map) => localStorage.setItem(keywordsKey, JSON.stringify(map));
+            const saveMap = map => savePreferenceMap(keywordsKey, map);
 
             const runFilter = (els) => {
                 const kws = getMap();
@@ -2902,6 +2906,15 @@ html.dark-layout #mjj-cc-overlay {
         "nsx_advanced_blacklist",
         "nsx_visited_posts"
     ];
+    const AI_SETTINGS_KEY = "ns-ai-profile-v2.8-settings";
+    const CLOUD_LOCAL_KEYS = ["nsx_advanced_keywords", "nsx_advanced_friends", "nsx_advanced_blacklist",
+        "nodeseek_quick_reply", "nodeseek_quick_reply_auto_submit"];
+    const CLOUD_GM_KEYS = [AI_SETTINGS_KEY, "nodeseek_quick_reply", "nodeseek_quick_reply_auto_submit"];
+    const scheduleSettingsBackup = () => window.chatBackup?.scheduleSettingsBackup?.();
+    const savePreferenceMap = (key, value) => {
+        localStorage.setItem(key, JSON.stringify(value));
+        scheduleSettingsBackup();
+    };
     const BACKUP_PLAIN_STRING_KEYS = new Set(["nodeseek_quick_reply_auto_submit"]);
     const BACKUP_NS_PREFERENCE_DB = "ns-preference-db";
     const BACKUP_NS_PREFERENCE_STORE = "ns-preference-store";
@@ -2929,7 +2942,7 @@ html.dark-layout #mjj-cc-overlay {
         try {
             const req = indexedDB.open(BACKUP_NS_PREFERENCE_DB);
             req.onerror = () => resolve(null);
-            req.onupgradeneeded = () => resolve(null);
+            req.onupgradeneeded = () => req.transaction.abort();
             req.onsuccess = e => {
                 const db = e.target.result;
                 if (!db.objectStoreNames.contains(BACKUP_NS_PREFERENCE_STORE)) {
@@ -2976,10 +2989,10 @@ html.dark-layout #mjj-cc-overlay {
             resolve(false);
         }
     });
-    const collectExtraGmStorage = () => {
+    const collectExtraGmStorage = (selectedKeys) => {
         const extra = {};
         try {
-            const keys = typeof GM_listValues === "function" ? GM_listValues() : [];
+            const keys = selectedKeys || (typeof GM_listValues === "function" ? GM_listValues() : []);
             keys.forEach(k => {
                 if (!k || k === "settings") return;
                 const val = GM_getValue(k, undefined);
@@ -2988,15 +3001,15 @@ html.dark-layout #mjj-cc-overlay {
         } catch { }
         return extra;
     };
-    const createBackupPayload = async () => ({
+    const createBackupPayload = async (settingsOnly = false) => ({
         format: "nsx-backup",
         schemaVersion: BACKUP_SCHEMA_VERSION,
         exportedAt: new Date().toISOString(),
         scriptVersion: info.version,
         data: {
-            settings: normalizeSettingsForBackup(store.init()),
-            gmStorage: collectExtraGmStorage(),
-            localStorage: BACKUP_LOCAL_KEYS.reduce((acc, key) => {
+            settings: normalizeSettingsForBackup(GM_getValue("settings", store.init())),
+            gmStorage: collectExtraGmStorage(settingsOnly ? CLOUD_GM_KEYS : undefined),
+            localStorage: (settingsOnly ? CLOUD_LOCAL_KEYS : BACKUP_LOCAL_KEYS).reduce((acc, key) => {
                 const value = readBackupLocalValue(key);
                 if (value !== null) acc[key] = cloneData(value);
                 return acc;
@@ -3012,7 +3025,7 @@ html.dark-layout #mjj-cc-overlay {
         if (!payload.data || typeof payload.data !== "object" || Array.isArray(payload.data)) return false;
         return true;
     };
-    const applyBackupPayload = async (payload) => {
+    const applyBackupPayload = async (payload, settingsOnly = false) => {
         const importedSettings = normalizeSettingsForBackup(payload?.data?.settings || {});
         const importedGm = payload?.data?.gmStorage || {};
         const importedLs = payload?.data?.localStorage || {};
@@ -3021,12 +3034,17 @@ html.dark-layout #mjj-cc-overlay {
         const shouldClearMissingLocalKeys = schemaVersion >= BACKUP_SCHEMA_VERSION;
         cfgCache = null;
         GM_setValue("settings", importedSettings);
-        if (importedGm && typeof importedGm === "object") {
-            for (const [k, v] of Object.entries(importedGm)) {
-                if (k && k !== "settings") GM_setValue(k, v);
+        if (settingsOnly) {
+            for (const key of CLOUD_GM_KEYS) {
+                if (!Object.hasOwn(importedGm, key)) GM_deleteValue(key);
             }
         }
-        BACKUP_LOCAL_KEYS.forEach(key => {
+        if (importedGm && typeof importedGm === "object") {
+            for (const [k, v] of Object.entries(importedGm)) {
+                if (k && k !== "settings" && (!settingsOnly || CLOUD_GM_KEYS.includes(k))) GM_setValue(k, v);
+            }
+        }
+        (settingsOnly ? CLOUD_LOCAL_KEYS : BACKUP_LOCAL_KEYS).forEach(key => {
             if (Object.prototype.hasOwnProperty.call(importedLs, key)) {
                 writeBackupLocalValue(key, importedLs[key]);
                 if (key === "nodeseek_quick_reply" && importedLs[key] && typeof importedLs[key] === "object") {
@@ -3034,7 +3052,7 @@ html.dark-layout #mjj-cc-overlay {
                 } else if (key === "nodeseek_quick_reply_auto_submit") {
                     try { GM_setValue("nodeseek_quick_reply_auto_submit", String(importedLs[key])); } catch { }
                 }
-            } else if (shouldClearMissingLocalKeys && key !== "nodeseek_quick_reply" && key !== "nodeseek_quick_reply_auto_submit") {
+            } else if (settingsOnly || (shouldClearMissingLocalKeys && key !== "nodeseek_quick_reply" && key !== "nodeseek_quick_reply_auto_submit")) {
                 localStorage.removeItem(key);
             }
         });
@@ -3661,14 +3679,19 @@ html.dark-layout #mjj-cc-overlay {
                     }
                 });
 
-                const btnRestoreCloud = el("button", "mjj-btn", chatActionBtns);
-                btnRestoreCloud.type = "button";
-                btnRestoreCloud.textContent = "☁️ 从云端恢复";
-                btnRestoreCloud.addEventListener("click", async () => {
-                    ensureChatReady();
-                    if (!window.chatBackup) return ctx.ui.alert?.("提示", "请先登录论坛账号");
-                    await window.chatBackup.showRestoreOptions();
-                });
+                const addBackupHistoryButton = parent => {
+                    const btn = el("button", "mjj-btn", parent);
+                    btn.type = "button";
+                    btn.textContent = "☁️ 云端备份记录";
+                    btn.addEventListener("click", () => {
+                        if (!ctx.loggedIn) return ctx.ui.alert?.("提示", "请先登录论坛账号");
+                        ensureChatReady();
+                        const backup = window.chatBackup;
+                        if (!backup?.userId) return ctx.ui.alert?.("提示", "正在读取论坛账号，请稍后重试");
+                        backup.showRestoreOptions();
+                    });
+                };
+                addBackupHistoryButton(chatActionBtns);
 
                 const chatListWrap = el("div", "mjj-chat-list", chatHistCard);
 
@@ -4434,6 +4457,24 @@ html.dark-layout #mjj-cc-overlay {
                 impBtn.textContent = "♻️ 还原配置 (.json)";
                 impBtn.addEventListener("click", importConfig);
 
+                const cloudSettingsCard = el("div", "mjj-suite-card", backupPane);
+                const settingsLabel = el("div", "mjj-suite-top", cloudSettingsCard);
+                el("span", "mjj-suite-title", settingsLabel).textContent = "自动备份设置到云端";
+                const autoBackupSwitch = createSwitchEl(GM_getValue("backup_settings_enabled", false), on => {
+                    GM_setValue("backup_settings_enabled", on);
+                    scheduleSettingsBackup();
+                });
+                settingsLabel.appendChild(autoBackupSwitch.wrap);
+                autoBackupSwitch.input.setAttribute("aria-label", "自动备份设置到云端");
+                el("div", "mjj-suite-desc", cloudSettingsCard).textContent =
+                    "请先启用私信云备份并保存 WebDAV 或 R2 通道。设置变更后会上传基础设置、AI 与图床配置（含密钥）、快捷回复、关键词和好友/黑名单。打开论坛首页也会检查待备份的设置。";
+                const settingsCloudBtns = el("div", "mjj-btn-row", cloudSettingsCard);
+                addBackupHistoryButton(settingsCloudBtns);
+                const cloudConfigBtn = el("button", "mjj-btn", settingsCloudBtns);
+                cloudConfigBtn.type = "button";
+                cloudConfigBtn.textContent = "配置云备份通道";
+                cloudConfigBtn.onclick = () => switchTab("chat", "[data-card-key='chat-cloud-config']");
+
                 const cacheSuite = el("div", "mjj-suite-card", backupPane);
                 const cacheTitle = el("div", "mjj-suite-title", cacheSuite);
                 cacheTitle.textContent = "🧹 缓存维护与重置";
@@ -4997,6 +5038,7 @@ html.dark-layout #mjj-cc-overlay {
                         const valStr = String(Boolean(autoSendCheck.checked));
                         localStorage.setItem("nodeseek_quick_reply_auto_submit", valStr);
                         try { GM_setValue("nodeseek_quick_reply_auto_submit", valStr); } catch { }
+                        scheduleSettingsBackup();
                     };
                     autoSendWrap.append(autoSendCheck, autoSendLabel);
 
@@ -5117,6 +5159,7 @@ html.dark-layout #mjj-cc-overlay {
                 const safeObj = obj && typeof obj === "object" && !Array.isArray(obj) ? obj : {};
                 localStorage.setItem("nodeseek_quick_reply", JSON.stringify(safeObj));
                 try { GM_setValue("nodeseek_quick_reply", safeObj); } catch { }
+                scheduleSettingsBackup();
             }
 
             function getQuickReplyGroups() {
@@ -6999,7 +7042,7 @@ html.dark-layout #mjj-cc-overlay {
                             btn.onclick = () => {
                                 if (isTrue) {
                                     delete map[username];
-                                    localStorage.setItem(key, JSON.stringify(map));
+                                    savePreferenceMap(key, map);
                                     ctx.ui.toast(msgOff);
                                     setTimeout(() => location.reload(), 800);
                                 } else {
@@ -7051,7 +7094,7 @@ html.dark-layout #mjj-cc-overlay {
                                                     }
                                                 }
                                                 map[username] = { remark: val, time: new Date().toLocaleString(), userId: targetUserId, mode: selectedMode };
-                                                localStorage.setItem(key, JSON.stringify(map));
+                                                savePreferenceMap(key, map);
                                                 ctx.ui.layer.close(pIndex);
                                                 ctx.ui.toast("操作成功");
                                                 setTimeout(() => location.reload(), 800);
@@ -7061,7 +7104,7 @@ html.dark-layout #mjj-cc-overlay {
                                     }
                                     ctx.ui.layer.prompt({ title: msgOn }, async (val, pIndex) => {
                                         map[username] = { remark: val, time: new Date().toLocaleString(), userId: targetUserId };
-                                        localStorage.setItem(key, JSON.stringify(map));
+                                        savePreferenceMap(key, map);
                                         ctx.ui.layer.close(pIndex);
                                         ctx.ui.toast("操作成功");
                                         setTimeout(() => location.reload(), 800);
@@ -7155,7 +7198,7 @@ html.dark-layout #mjj-cc-overlay {
                     try { return JSON.parse(localStorage.getItem(key) || '{}'); }
                     catch { return {}; }
                 };
-                const saveMap = (key, map) => localStorage.setItem(key, JSON.stringify(map));
+                const saveMap = savePreferenceMap;
                 const normalizeBlacklistMode = (mode, fallback = "fold") => {
                     const val = mode === "hide" ? "official" : mode;
                     return ["fold", "official", "mark"].includes(val) ? val : fallback;
@@ -7663,7 +7706,7 @@ html.dark-layout #mjj-cc-overlay {
   //   Model:   gpt-5.6-sol
   //
 
-  const SETTINGS_KEY = "ns-ai-profile-v2.8-settings";
+  const SETTINGS_KEY = AI_SETTINGS_KEY;
   const SETTINGS_SCHEMA_VERSION = 11;
 
   const OUTPUT_TOKEN_DEFAULTS = {
@@ -8081,6 +8124,7 @@ html.dark-layout #mjj-cc-overlay {
     };
     for (const id of Object.keys(PROVIDER_DEFS)) normalized.providers[id] = sanitizeProviderSettings(id, settings?.providers?.[id]);
     GM_setValue(SETTINGS_KEY, normalized);
+    scheduleSettingsBackup();
     const syncedNodeKey = String(normalized.imageHosting?.providers?.nodeimage?.apiKey || "").trim();
     if (syncedNodeKey !== String(store?.get?.("image_upload.api_key", "") || "").trim()) {
       store?.set?.("image_upload.api_key", syncedNodeKey);
@@ -15583,17 +15627,9 @@ ${escapeDataForPrompt(payload)}
     // Debug开关，设置为 false 可以减少日志输出, true 显示详细日志
     DEBUG: false,
 
-    /**
-     * 格式化日期为文件名安全的字符串
-     * @param {Date} date - 要格式化的日期对象
-     * @returns {string} 格式化后的日期字符串
-     */
-    formatDate(date) {
-      return (
-        date.toISOString().replace(/[:.]/g, "-").slice(0, -5) +
-        "-" +
-        Date.now().toString().slice(-6)
-      );
+    backupFilename(siteId, data) {
+      const stamp = data.metadata.backupTime.replace(/[:.]/g, "-");
+      return `${siteId}_chat_backup_${stamp}_${data.metadata.backupId}${data.settingsBackup ? "_with_settings" : ""}.json`;
     },
 
     /**
@@ -16111,9 +16147,7 @@ ${escapeDataForPrompt(payload)}
         throw new Error(`确保目录存在失败: ${error.message}`);
       }
 
-      const filename = `${this.site.id}_chat_backup_${Utils.formatDate(
-        new Date()
-      )}.json`;
+      const filename = Utils.backupFilename(this.site.id, data);
       const url = `${config.serverUrl.replace(/\/$/, "")}${config.backupPath.replace(/\/$/, "")}/${this.site.id}/${this.userId}/${filename}`;
 
       return new Promise((resolve, reject) => {
@@ -16187,6 +16221,8 @@ ${escapeDataForPrompt(payload)}
             )}`,
             Depth: "1",
           },
+          timeout: 30000,
+          ontimeout: () => reject(new Error("获取备份列表请求超时")),
           onload: (response) => {
             if (response.status >= 200 && response.status < 300) {
               Utils.debug(
@@ -16199,30 +16235,29 @@ ${escapeDataForPrompt(payload)}
                 response.responseText,
                 "text/xml"
               );
-              const files = Array.from(doc.querySelectorAll("response"))
-                .map((response) => {
-                  const href = response.querySelector("href")?.textContent;
-                  const lastModified =
-                    response.querySelector("getlastmodified")?.textContent;
-
-                  Utils.debug(
-                    `找到文件: href=${href}, lastModified=${lastModified}`
-                  );
-
-                  return { href, lastModified };
-                })
-                .filter((file) => {
-                  const isBackupFile =
-                    file.href && file.href.includes(`${this.site.id}_chat_backup_`);
-                  Utils.debug(`文件过滤: ${file.href} -> ${isBackupFile}`);
-                  return isBackupFile;
-                })
-                .sort(
-                  (a, b) => new Date(b.lastModified) - new Date(a.lastModified)
-                );
+              if (doc.documentElement.localName !== "multistatus") {
+                reject(new Error("WebDAV 返回的不是备份目录列表"));
+                return;
+              }
+              const dir = new URL(url);
+              const files = [];
+              for (const entry of doc.getElementsByTagNameNS("*", "response")) {
+                const href = entry.getElementsByTagNameNS("*", "href")[0]?.textContent?.trim();
+                if (!href) continue;
+                let file;
+                try { file = new URL(href, dir); } catch { continue; }
+                const name = file.pathname.split("/").pop();
+                if (file.origin !== dir.origin || file.pathname !== dir.pathname + name
+                    || !name.startsWith(`${this.site.id}_chat_backup_`) || !name.endsWith(".json")) continue;
+                const lastModified = entry.getElementsByTagNameNS("*", "getlastmodified")[0]?.textContent;
+                files.push({ href: file.href, lastModified });
+              }
+              files.sort((a, b) => new Date(b.lastModified) - new Date(a.lastModified));
 
               Utils.debug(`最终备份文件列表: ${files.length} 个文件`);
               resolve(files);
+            } else if (response.status === 404) {
+              resolve([]);
             } else {
               Utils.debug(
                 `获取备份列表失败: ${response.status} - ${response.responseText}`
@@ -16362,7 +16397,7 @@ ${escapeDataForPrompt(payload)}
       if (!cfg?.workerBaseUrl || !cfg?.authToken) throw new Error("R2 Worker 未配置");
 
       const base = this.normalizeBaseUrl(cfg.workerBaseUrl);
-      const filename = `${this.site.id}_chat_backup_${Utils.formatDate(new Date())}.json`;
+      const filename = Utils.backupFilename(this.site.id, data);
       const key = this.buildKey(filename);
 
       Utils.log(`[R2 上传] POST ${base}/upload`);
@@ -16414,7 +16449,7 @@ ${escapeDataForPrompt(payload)}
       const cfg = this.getConfig();
       if (!cfg?.workerBaseUrl || !cfg?.authToken) return [];
       const base = this.normalizeBaseUrl(cfg.workerBaseUrl);
-      const prefix = this.buildKey("").replace(/\/$/, "");
+      const prefix = this.buildKey("");
       const url = `${base}/list?prefix=${encodeURIComponent(prefix)}`;
 
       Utils.log(`[R2 请求] GET ${url}`);
@@ -16427,6 +16462,8 @@ ${escapeDataForPrompt(payload)}
           headers: {
             Authorization: `Bearer ${cfg.authToken}`,
           },
+          timeout: 30000,
+          ontimeout: () => reject(new Error("R2 列表请求超时")),
           onload: (response) => {
             Utils.log(`[R2 响应] Status: ${response.status}`);
             Utils.log(`[R2 响应] Body: ${response.responseText}`);
@@ -16434,9 +16471,11 @@ ${escapeDataForPrompt(payload)}
             if (response.status >= 200 && response.status < 300) {
               try {
                 const data = JSON.parse(response.responseText);
-                const items = (data.items || []).map((it) => ({
+                const items = data.items.filter(it => typeof it.key === "string"
+                  && it.key.startsWith(prefix + this.site.id + "_chat_backup_")
+                  && it.key.endsWith(".json") && !it.key.slice(prefix.length).includes("/")).map((it) => ({
                   href: it.key,
-                  lastModified: it.lastModified || new Date().toISOString(),
+                  lastModified: it.lastModified || it.uploaded,
                 }));
                 items.sort((a, b) => new Date(b.lastModified) - new Date(a.lastModified));
                 Utils.log(`[R2 响应] 成功解析 ${items.length} 个备份文件`);
@@ -17418,7 +17457,11 @@ ${escapeDataForPrompt(payload)}
       this.backup = null;
       this.ui = new UIManager(site);
       this.userId = null;
-      this.backupTimer = null;
+      this.backupQueue = Promise.resolve();
+      this.scheduleSettingsBackup = debounce(() => {
+        if (!this.db?.db || !GM_getValue("backup_settings_enabled", false)) return;
+        this.performBackup(true).catch(error => Utils.debug("设置自动备份待重试", error));
+      }, 800);
       this.lastHash = "";
       this.showLatestChats = false;
     }
@@ -17479,6 +17522,8 @@ ${escapeDataForPrompt(payload)}
 
           // 处理当前页面
           this.handlePageChange();
+        } else {
+          this.scheduleSettingsBackup();
         }
 
         Utils.log("NS-DF私信优化脚本初始化完成");
@@ -17669,7 +17714,16 @@ ${escapeDataForPrompt(payload)}
      * 执行备份（支持同时备份到多个位置）
      * @returns {Promise<void>}
      */
-    async performBackup() {
+    performBackup(onlyIfSettingsChanged = false) {
+      const upload = () => this.uploadCurrentBackup(onlyIfSettingsChanged);
+      const next = this.backupQueue.then(() => navigator.locks
+        ? navigator.locks.request(`mjj-backup-${this.site.id}-${this.userId}`, upload)
+        : upload());
+      this.backupQueue = next.catch(() => {});
+      return next;
+    }
+
+    async uploadCurrentBackup(onlyIfSettingsChanged) {
       try {
         // 获取启用状态
         const webdavEnabled = GM_getValue(`backup_webdav_enabled`, true);
@@ -17680,8 +17734,8 @@ ${escapeDataForPrompt(payload)}
           throw new Error("未配置任何备份方式");
         }
 
-        // 准备备份数据
-        const allChats = await this.db.getAllTalkMessages();
+        const includeSettings = GM_getValue("backup_settings_enabled", false);
+        if (onlyIfSettingsChanged && (!includeSettings || !store.get("chat_backup_ext.enabled", true))) return;
 
         // 收集用户配置数据
         const webdavProvider = new WebDAVBackupProvider(this.userId, this.site);
@@ -17690,8 +17744,8 @@ ${escapeDataForPrompt(payload)}
         const userConfig = {
           // 备份启用状态
           backup: {
-            webdav_enabled: GM_getValue(`backup_webdav_enabled`, true),
-            r2_enabled: GM_getValue(`backup_r2_enabled`, false),
+            webdav_enabled: webdavEnabled,
+            r2_enabled: r2Enabled,
           },
           // 保留策略
           retention: {
@@ -17705,10 +17759,22 @@ ${escapeDataForPrompt(payload)}
           r2: r2Provider.getConfig() || null,
         };
 
+        if (onlyIfSettingsChanged && !(webdavEnabled && userConfig.webdav?.serverUrl)
+            && !(r2Enabled && userConfig.r2?.workerBaseUrl && userConfig.r2?.authToken)) return;
+        const settingsBackup = includeSettings ? await createBackupPayload(true) : null;
+        let digest;
+        if (settingsBackup && crypto.subtle) {
+          const bytes = new TextEncoder().encode(JSON.stringify([settingsBackup.data, userConfig]));
+          const hash = await crypto.subtle.digest("SHA-256", bytes);
+          digest = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join("");
+          if (onlyIfSettingsChanged && digest === await this.db.getMetadata("settingsBackupHash")) return;
+        }
+        const allChats = await this.db.getAllTalkMessages();
         const metadata = {
           userId: this.userId,
           siteId: this.site,
           backupTime: new Date().toISOString(),
+          backupId: crypto.getRandomValues(new Uint32Array(1))[0].toString(16),
           totalChats: allChats.length,
           version: '2.0.0', // 备份格式版本
         };
@@ -17716,6 +17782,7 @@ ${escapeDataForPrompt(payload)}
         const backupData = {
           metadata,
           config: userConfig,
+          ...(settingsBackup && { settingsBackup }),
           chats: allChats,
         };
 
@@ -17726,8 +17793,7 @@ ${escapeDataForPrompt(payload)}
         const backupPromises = [];
 
         if (webdavEnabled) {
-          const webdavProvider = new WebDAVBackupProvider(this.userId, this.site);
-          const webdavConfig = webdavProvider.getConfig();
+          const webdavConfig = userConfig.webdav;
           if (webdavConfig && webdavConfig.serverUrl) {
             backupPromises.push(
               webdavProvider.uploadBackup(backupData)
@@ -17747,8 +17813,7 @@ ${escapeDataForPrompt(payload)}
         }
 
         if (r2Enabled) {
-          const r2Provider = new R2WorkerBackupProvider(this.userId, this.site);
-          const r2Config = r2Provider.getConfig();
+          const r2Config = userConfig.r2;
           if (r2Config && r2Config.workerBaseUrl) {
             backupPromises.push(
               r2Provider.uploadBackup(backupData)
@@ -17793,6 +17858,7 @@ ${escapeDataForPrompt(payload)}
           return { partial: true, message: warningMsg };
         }
 
+        if (digest) await this.db.setMetadata("settingsBackupHash", digest);
         return { partial: false };
       } catch (error) {
         Utils.error("备份失败", error);
@@ -18030,139 +18096,82 @@ ${escapeDataForPrompt(payload)}
      * @returns {Promise<void>}
      */
     async showRestoreOptions() {
+      const modal = this.ui.createModal("云端备份记录", "", { width: "560px" });
+      const body = modal.querySelector(".nodeseek-modal-body");
+      const sources = [
+        { name: "WebDAV", provider: new WebDAVBackupProvider(this.userId, this.site) },
+        { name: "Cloudflare R2", provider: new R2WorkerBackupProvider(this.userId, this.site) },
+      ];
       try {
-        // 获取启用状态
-        const webdavEnabled = GM_getValue(`backup_webdav_enabled`, true);
-        const r2Enabled = GM_getValue(`backup_r2_enabled`, false);
-
-        // 显示来源选择界面
-        let sourceContent = `
-          <div style="margin-bottom: 16px; padding: 12px 14px; background: var(--mjj-accent-soft, rgba(16,185,129,0.12)); border: 1px solid rgba(16,185,129,0.35); border-radius: 10px; color: var(--mjj-text, #0f172a); font-size: 13px;">
-            <strong>💡 提示：</strong>请选择要从哪个云端通道恢复私信备份
-          </div>
-          <div style="display: flex; gap: 12px; justify-content: center;">
-        `;
-
-        if (webdavEnabled) {
-          sourceContent += `
-            <button class="nodeseek-btn nodeseek-btn-success" id="restore-from-webdav" style="flex: 1; padding: 18px; border-radius: 12px;">
-              <div style="font-size: 20px; margin-bottom: 6px;">📁</div>
-              <div style="font-weight: 700;">WebDAV</div>
-              <div style="font-size: 12px; opacity: 0.85;">从 WebDAV 恢复</div>
-            </button>
-          `;
-        }
-
-        if (r2Enabled) {
-          sourceContent += `
-            <button class="nodeseek-btn nodeseek-btn-success" id="restore-from-r2" style="flex: 1; padding: 18px; border-radius: 12px;">
-              <div style="font-size: 20px; margin-bottom: 6px;">☁️</div>
-              <div style="font-weight: 700;">Cloudflare R2</div>
-              <div style="font-size: 12px; opacity: 0.85;">从 R2 恢复</div>
-            </button>
-          `;
-        }
-
-        if (!webdavEnabled && !r2Enabled) {
-          sourceContent += `<div style="padding: 20px; color: var(--mjj-text-sub, #64748b); font-size: 13px;">请先在下方开启并保存 WebDAV 或 Cloudflare R2 备份配置。</div>`;
-        }
-
-        sourceContent += "</div>";
-
-        const sourceModal = this.ui.createModal("选择备份来源", sourceContent, { width: "480px" });
-
-        // WebDAV 恢复
-        sourceModal.querySelector('#restore-from-webdav')?.addEventListener('click', async () => {
-          sourceModal.remove();
-          await this.showRestoreListFromProvider(new WebDAVBackupProvider(this.userId, this.site), "WebDAV");
+        const available = sources.filter(({ provider }) => {
+          const config = provider.getConfig();
+          return config?.serverUrl || config?.workerBaseUrl;
         });
-
-        // R2 恢复
-        sourceModal.querySelector('#restore-from-r2')?.addEventListener('click', async () => {
-          sourceModal.remove();
-          await this.showRestoreListFromProvider(new R2WorkerBackupProvider(this.userId, this.site), "R2");
-        });
-
-      } catch (error) {
-        Utils.error("显示恢复选项失败", error);
-        this.ui.showToast("获取恢复选项失败: " + error.message, "error");
-      }
-    }
-
-    /**
-     * 从指定提供者显示备份列表
-     * @param {Object} provider - 备份提供者实例
-     * @param {string} providerName - 提供者名称
-     * @returns {Promise<void>}
-     */
-    async showRestoreListFromProvider(provider, providerName) {
-      try {
-        Utils.debug(`正在从 ${providerName} 获取备份列表...`);
-        const backups = await provider.listBackups();
-
-        if (backups.length === 0) {
-          this.ui.showToast(`${providerName} 没有找到备份文件`, "warning");
+        if (!available.length) {
+          body.textContent = "请先在「私信与云备份」中配置并保存 WebDAV 或 Cloudflare R2。";
           return;
         }
-
-        Utils.debug(`从 ${providerName} 找到 ${backups.length} 个备份文件`);
-
-        let content = `
-                    <div style="margin-bottom: 14px; padding: 11px 14px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 10px; font-size: 13px; color: var(--mjj-text, #0f172a);">
-                        <strong>⚠️ 重要提示：</strong>恢复操作会<strong>完全覆盖</strong>现有的本地聊天数据！
-                    </div>
-                    <div style="margin-bottom: 12px; padding: 8px; background: var(--mjj-bg-sub, #f8fafc); border: 1px solid var(--mjj-border, #e2e8f0); border-radius: 8px; text-align: center; font-size: 13px; color: var(--mjj-text, #0f172a);">
-                        <strong>备份来源：${providerName}</strong>
-                    </div>
-                    <div style="max-height: 300px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;">
-                `;
-
-        backups.forEach((backup, index) => {
-          const date = new Date(backup.lastModified).toLocaleString();
-          const fileName = backup.href.split("/").pop();
-          content += `
-                        <div style="padding: 11px 14px; border: 1px solid var(--mjj-border, #e2e8f0); border-radius: 10px; background: var(--mjj-bg-sub, #f8fafc); cursor: pointer; transition: border-color 0.15s;"
-                             data-backup="${backup.href}"
-                             data-provider="${providerName}">
-                            <div style="font-weight: 700; font-size: 13px; color: var(--mjj-text, #0f172a); margin-bottom: 3px;">📦 备份 #${
-                              index + 1
-                            }</div>
-                            <div style="font-size: 12px; color: var(--mjj-text-sub, #64748b); margin-bottom: 2px;">时间: ${date}</div>
-                            <div style="font-size: 11px; color: var(--mjj-text-sub, #64748b); font-family: monospace;">文件: ${fileName}</div>
-                        </div>
-                    `;
+        const toolbar = el("div", "mjj-btn-row", body);
+        const select = el("select", "mjj-input", toolbar);
+        select.setAttribute("aria-label", "备份来源");
+        available.forEach(({ name }, index) => {
+          const option = el("option", "", select);
+          option.textContent = name;
+          option.value = String(index);
         });
-        content += "</div>";
-
-        const modal = this.ui.createModal("选择要恢复的备份", content, {
-          width: "500px",
-        });
-
-        modal.querySelectorAll("[data-backup]").forEach((item) => {
-          item.addEventListener("click", async () => {
-            const backupHref = item.dataset.backup;
-            const providerType = item.dataset.provider;
-            if (
-              confirm(
-                `确定要从 ${providerType} 恢复此备份吗？\n\n⚠️ 此操作将完全覆盖本地数据，无法撤销！`
-              )
-            ) {
-              modal.remove();
-              try {
-                this.ui.showToast(`正在从 ${providerType} 恢复备份...`, "info");
-                await this.restoreFromBackup(backupHref, provider);
-                this.ui.showToast("恢复成功！页面将自动刷新", "success");
-                setTimeout(() => location.reload(), 1500);
-              } catch (error) {
-                Utils.error("恢复失败", error);
-                this.ui.showToast("恢复失败: " + error.message, "error");
-              }
+        const refresh = el("button", "mjj-btn", toolbar);
+        refresh.type = "button";
+        refresh.textContent = "刷新";
+        const records = el("div", "", body);
+        records.setAttribute("aria-live", "polite");
+        let request = 0;
+        const load = async () => {
+          const current = ++request;
+          const { name, provider } = available[Number(select.value)];
+          records.textContent = "正在读取备份记录…";
+          try {
+            const backups = await provider.listBackups();
+            if (current !== request || !modal.isConnected) return;
+            records.textContent = backups.length ? "" : `${name} 中暂无当前站点、当前账号的备份。`;
+            for (const backup of backups) {
+              const row = el("div", "mjj-suite-card", records);
+              const filename = backup.href.split("/").pop();
+              const date = new Date(backup.lastModified);
+              el("strong", "", row).textContent = Number.isFinite(date.getTime())
+                ? date.toLocaleString() : "备份时间未知";
+              el("div", "mjj-suite-desc", row).textContent = filename;
+              const actions = el("div", "mjj-btn-row", row);
+              const addRestore = (label, settingsOnly) => {
+                const button = el("button", "mjj-btn", actions);
+                button.type = "button";
+                button.textContent = label;
+                button.onclick = async () => {
+                  const target = settingsOnly ? "MJJ 设置、快捷回复和名单" : "本地私信、备注和备份通道配置";
+                  if (!confirm(`确定用此备份覆盖${target}？`)) return;
+                  select.disabled = refresh.disabled = true;
+                  records.querySelectorAll("button").forEach(btn => { btn.disabled = true; });
+                  try {
+                    await this.restoreFromBackup(backup.href, provider, settingsOnly);
+                    this.ui.showToast("恢复成功，页面即将刷新", "success");
+                    setTimeout(() => location.reload(), 600);
+                  } catch (error) {
+                    this.ui.showToast("恢复失败：" + error.message, "error");
+                    select.disabled = refresh.disabled = false;
+                    records.querySelectorAll("button").forEach(btn => { btn.disabled = false; });
+                  }
+                };
+              };
+              addRestore("恢复私信", false);
+              if (filename.endsWith("_with_settings.json")) addRestore("恢复设置", true);
             }
-          });
-        });
+          } catch (error) {
+            if (current === request) records.textContent = `读取 ${name} 备份记录失败：${error.message}`;
+          }
+        };
+        select.onchange = refresh.onclick = load;
+        await load();
       } catch (error) {
-        Utils.error(`从 ${providerName} 获取备份列表失败`, error);
-        this.ui.showToast(`获取 ${providerName} 备份列表失败: ` + error.message, "error");
+        body.textContent = "读取云备份配置失败：" + error.message;
       }
     }
 
@@ -18172,7 +18181,7 @@ ${escapeDataForPrompt(payload)}
      * @param {Object} provider - 备份提供者实例
      * @returns {Promise<void>}
      */
-    async restoreFromBackup(backupPath, provider) {
+    async restoreFromBackup(backupPath, provider, settingsOnly = false) {
       try {
         const config = provider.getConfig();
         if (!config) {
@@ -18250,6 +18259,13 @@ ${escapeDataForPrompt(payload)}
           });
         });
 
+        if (settingsOnly) {
+          if (!isValidBackupPayload(response?.settingsBackup) || !isObj(response.settingsBackup.data.settings)) {
+            throw new Error("此备份未包含有效的 MJJ 设置");
+          }
+          await applyBackupPayload(response.settingsBackup, true);
+          return;
+        }
         if (response && response.chats && Array.isArray(response.chats)) {
           Utils.debug(`开始恢复 ${response.chats.length} 条聊天记录`);
 
@@ -18336,7 +18352,7 @@ ${escapeDataForPrompt(payload)}
             "文件访问冲突，请稍后重试。如果问题持续存在，请检查WebDAV服务器状态。";
         }
 
-        this.ui.showToast(`恢复失败: ${userMessage}`, "error", 5000);
+        throw new Error(userMessage);
       }
     }
 
