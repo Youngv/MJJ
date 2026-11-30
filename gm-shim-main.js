@@ -231,11 +231,11 @@
   const GM_info = {
     script: {
       name: "MJJ",
-      version: "1.4.8",
+      version: "1.4.9",
       namespace: "http://www.nodeseek.com/"
     },
     scriptHandler: "MJJExtension",
-    version: "1.4.8"
+    version: "1.4.9"
   };
 
   function GM_getValue(key, defaultValue) {
