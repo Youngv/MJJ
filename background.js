@@ -1,6 +1,68 @@
 // MJJ All-in-One - Background Service Worker (MV3)
 
 const activeRequests = new Map();
+const notifUrlMap = new Map();
+const NOTIF_STORAGE_KEY = "nsx_notif_urls_v1";
+
+async function saveNotifUrl(notifId, url) {
+  if (!notifId || !url) return;
+  notifUrlMap.set(notifId, url);
+  if (notifUrlMap.size > 60) {
+    const firstKey = notifUrlMap.keys().next().value;
+    if (firstKey) notifUrlMap.delete(firstKey);
+  }
+  try {
+    const storeArea = chrome.storage?.session || chrome.storage?.local;
+    if (!storeArea) return;
+    const data = await storeArea.get(NOTIF_STORAGE_KEY);
+    const map = (data && typeof data[NOTIF_STORAGE_KEY] === "object" && data[NOTIF_STORAGE_KEY]) || {};
+    map[notifId] = { url, ts: Date.now() };
+    const keys = Object.keys(map);
+    if (keys.length > 60) {
+      keys
+        .sort((a, b) => (map[a]?.ts || 0) - (map[b]?.ts || 0))
+        .slice(0, keys.length - 60)
+        .forEach((k) => delete map[k]);
+    }
+    await storeArea.set({ [NOTIF_STORAGE_KEY]: map });
+  } catch {}
+}
+
+async function takeNotifUrl(notifId, remove = true) {
+  let url = notifUrlMap.get(notifId) || "";
+  if (remove) notifUrlMap.delete(notifId);
+  try {
+    const storeArea = chrome.storage?.session || chrome.storage?.local;
+    if (storeArea) {
+      const data = await storeArea.get(NOTIF_STORAGE_KEY);
+      const map = (data && typeof data[NOTIF_STORAGE_KEY] === "object" && data[NOTIF_STORAGE_KEY]) || {};
+      if (!url && map[notifId]?.url) url = map[notifId].url;
+      if (remove && Object.prototype.hasOwnProperty.call(map, notifId)) {
+        delete map[notifId];
+        await storeArea.set({ [NOTIF_STORAGE_KEY]: map });
+      }
+    }
+  } catch {}
+  return url;
+}
+
+chrome.notifications?.onClicked?.addListener?.((notifId) => {
+  (async () => {
+    const url = await takeNotifUrl(notifId, true);
+    try { chrome.notifications.clear(notifId); } catch {}
+    if (url && /^https?:\/\//i.test(url)) {
+      chrome.tabs.create({ url, active: true }, (tab) => {
+        if (tab?.windowId !== undefined) {
+          try { chrome.windows?.update?.(tab.windowId, { focused: true }); } catch {}
+        }
+      });
+    }
+  })();
+});
+
+chrome.notifications?.onClosed?.addListener?.((notifId) => {
+  takeNotifUrl(notifId, true);
+});
 
 function ensureSessionOriginRule() {
   try {
@@ -83,13 +145,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === "NSX_NOTIFICATION") {
-    chrome.notifications.create({
+    const notifId = `nsx_notif_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    if (msg.url && typeof msg.url === "string" && /^https?:\/\//i.test(msg.url)) {
+      saveNotifUrl(notifId, msg.url);
+    }
+    chrome.notifications.create(notifId, {
       type: "basic",
       iconUrl: "icons/icon128.png",
       title: msg.title || "MJJ",
       message: msg.text || ""
     }, () => {
-      sendResponse({ ok: true });
+      sendResponse({ ok: true, id: notifId });
     });
     return true;
   }

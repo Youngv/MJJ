@@ -57,6 +57,10 @@ document.addEventListener("DOMContentLoaded", async () => {
         const lvSub = typeof st.levelCacheCount === "number" ? `已缓存 ${st.levelCacheCount} 人等级` : "低等级发帖模糊与黑名单";
         const signPill = esc(st.signInText || "🎲 随机🍗");
         const newTabPill = esc(st.newTabText || "❌ 关闭");
+        const watchUnread = Math.max(0, Number(st.watchUnreadCount) || 0);
+        const watchBadgeHtml = watchUnread > 0
+          ? `<span class="drawer-badge">+${watchUnread > 99 ? "99+" : watchUnread}</span>`
+          : "";
 
         container.innerHTML = `
           <button class="hero-btn" id="btn-open-cc">
@@ -86,9 +90,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
           <div class="section-title">顶部悬浮管理抽屉</div>
           <div class="drawer-row">
-            <button class="drawer-btn" data-drawer="filter">🔍 关键词屏蔽</button>
-            <button class="drawer-btn" data-drawer="relation">🤝 好友/黑名单</button>
-            <button class="drawer-btn" data-drawer="history">🕘 浏览足迹</button>
+            <button class="drawer-btn" data-drawer="watch"><span>🔔 关注帖子</span>${watchBadgeHtml}</button>
+            <button class="drawer-btn" data-drawer="filter"><span>🔍 关键词屏蔽</span></button>
+            <button class="drawer-btn" data-drawer="relation"><span>🤝 好友/黑名单</span></button>
+            <button class="drawer-btn" data-drawer="history"><span>🕘 浏览足迹</span></button>
           </div>
 
           <div class="section-title">高频状态快捷切换</div>

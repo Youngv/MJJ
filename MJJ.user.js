@@ -704,6 +704,7 @@
                     if (!pState.open) {
                         window.__nsxPanelCtrl.history?.close?.();
                         window.__nsxPanelCtrl.relation?.close?.();
+                        window.__nsxPanelCtrl.watch?.close?.();
                     }
                     pState.open ? closePanel() : openPanel();
                 };
@@ -1540,6 +1541,7 @@
                 if (!state.open) {
                     window.__nsxPanelCtrl.filter?.close?.();
                     window.__nsxPanelCtrl.relation?.close?.();
+                    window.__nsxPanelCtrl.watch?.close?.();
                 }
                 toggle();
             };
@@ -2885,7 +2887,8 @@ html.dark-layout #mjj-cc-overlay {
 }
 #nsx-filter-panel,
 #nsx-rel-panel,
-#nsx-history-panel {
+#nsx-history-panel,
+#nsx-watch-panel {
     background: var(--mjj-bg-card) !important;
     color: var(--mjj-text) !important;
     border: 1px solid var(--mjj-border) !important;
@@ -2904,11 +2907,12 @@ html.dark-layout #mjj-cc-overlay {
         "nodeseek_quick_reply_auto_submit",
         "nsx_advanced_friends",
         "nsx_advanced_blacklist",
-        "nsx_visited_posts"
+        "nsx_visited_posts",
+        "nsx_watched_posts_v1"
     ];
     const AI_SETTINGS_KEY = "ns-ai-profile-v2.8-settings";
     const CLOUD_LOCAL_KEYS = ["nsx_advanced_keywords", "nsx_advanced_friends", "nsx_advanced_blacklist",
-        "nodeseek_quick_reply", "nodeseek_quick_reply_auto_submit"];
+        "nodeseek_quick_reply", "nodeseek_quick_reply_auto_submit", "nsx_watched_posts_v1"];
     const CLOUD_GM_KEYS = [AI_SETTINGS_KEY, "nodeseek_quick_reply", "nodeseek_quick_reply_auto_submit"];
     const scheduleSettingsBackup = () => window.chatBackup?.scheduleSettingsBackup?.();
     const savePreferenceMap = (key, value) => {
@@ -3243,6 +3247,16 @@ html.dark-layout #mjj-cc-overlay {
                 const friendCount = countJsonKeys("nsx_advanced_friends");
                 const blackCount = countJsonKeys("nsx_advanced_blacklist");
                 const histCount = countJsonKeys("nsx_browsing_history");
+                let watchCount = 0;
+                let watchUnreadCount = 0;
+                try {
+                    const rawWatch = JSON.parse(localStorage.getItem("nsx_watched_posts_v1") || "{}");
+                    if (rawWatch && typeof rawWatch === "object") {
+                        const vals = Object.values(rawWatch);
+                        watchCount = vals.length;
+                        watchUnreadCount = vals.reduce((sum, it) => sum + Math.max(0, Number(it?.unreadCount) || 0), 0);
+                    }
+                } catch { }
                 let aiText = "未配置 API";
                 let aiSub = "点击配置模型与 Key";
                 try {
@@ -3262,7 +3276,7 @@ html.dark-layout #mjj-cc-overlay {
                         }
                     }
                 } catch { }
-                return { levelCacheCount, kwCount, friendCount, blackCount, histCount, aiText, aiSub };
+                return { levelCacheCount, kwCount, friendCount, blackCount, histCount, watchCount, watchUnreadCount, aiText, aiSub };
             };
 
             const advSettings = (initialTab = "overview", highlightCardKey = "", extraOpts = {}) => {
@@ -3478,7 +3492,7 @@ html.dark-layout #mjj-cc-overlay {
 
                 const levelStat = makeStatCard("🛡️ 等级缓存库", `${stats.levelCacheCount} 人`, "用于低等级发帖模糊过滤");
                 makeStatCard("🚫 过滤与黑名单", `${stats.kwCount} 词 / ${stats.blackCount} 人`, "支持标题正则与用户拉黑");
-                makeStatCard("🤝 好友与足迹", `${stats.friendCount} 友 / ${stats.histCount} 帖`, "自动高亮好友与记录浏览");
+                makeStatCard("🔔 关注与好友", `${stats.watchCount} 关注 / ${stats.friendCount} 友`, stats.watchUnreadCount > 0 ? `有 ${stats.watchUnreadCount} 条未读新回复 · 足迹 ${stats.histCount} 帖` : `浏览足迹 ${stats.histCount} 帖 · 实时追踪回复`);
                 makeStatCard("🤖 AI 画像引擎", stats.aiText, stats.aiSub);
 
                 // Suite 1: AI Profile
@@ -3547,7 +3561,7 @@ html.dark-layout #mjj-cc-overlay {
                 const drawerTitle = el("div", "mjj-suite-title", drawerTop);
                 drawerTitle.innerHTML = `<span>🗂️ 快捷数据面板与高频功能直达</span>`;
                 const drawerDesc = el("div", "mjj-suite-desc", drawerSuite);
-                drawerDesc.textContent = "快速呼出顶部栏悬浮管理抽屉（关键词屏蔽、好友/黑名单备注、浏览足迹），或直达低等级发帖模糊过滤配置。";
+                drawerDesc.textContent = "快速呼出顶部栏悬浮管理抽屉（帖子关注、关键词屏蔽、好友/黑名单备注、浏览足迹），或直达低等级发帖模糊过滤配置。";
                 const drawerBtns = el("div", "mjj-btn-row", drawerSuite);
 
                 const triggerTopBarIcon = (selector, fallbackTab) => {
@@ -3559,6 +3573,13 @@ html.dark-layout #mjj-cc-overlay {
                         switchTab(fallbackTab);
                     }
                 };
+
+                const btnWatch = el("button", "mjj-btn is-primary", drawerBtns);
+                btnWatch.type = "button";
+                btnWatch.textContent = stats.watchUnreadCount > 0
+                    ? `🔔 关注帖子 (${stats.watchCount} · +${stats.watchUnreadCount}新)`
+                    : `🔔 关注帖子管理 (${stats.watchCount})`;
+                btnWatch.addEventListener("click", () => triggerTopBarIcon("#nsx-icon-group .watch-dropdown-on", "🧭 辅助工具"));
 
                 const btnKw = el("button", "mjj-btn", drawerBtns);
                 btnKw.type = "button";
@@ -4420,6 +4441,32 @@ html.dark-layout #mjj-cc-overlay {
                         b2.type = "button";
                         b2.textContent = "📜 历史记录";
                         b2.addEventListener("click", () => switchTab("chat", "[data-card-key='chat-history-card']"));
+                    } else if (entry.key === "post_watch") {
+                        const liveNow = collectLiveStats();
+                        const row = el("div", "mjj-field", body);
+                        const lbl = el("div", "mjj-field-label", row);
+                        lbl.textContent = `当前已关注 ${liveNow.watchCount} 帖${liveNow.watchUnreadCount > 0 ? ` · ${liveNow.watchUnreadCount} 条未读新回复` : ""}`;
+                        const bWrap = el("div", "mjj-btn-row", row);
+                        const b1 = el("button", "mjj-btn is-primary", bWrap);
+                        b1.type = "button";
+                        b1.textContent = "🔔 打开关注列表面板";
+                        b1.addEventListener("click", () => triggerTopBarIcon("#nsx-icon-group .watch-dropdown-on"));
+                        const b2 = el("button", "mjj-btn", bWrap);
+                        b2.type = "button";
+                        b2.textContent = "🔄 立即检查全部关注";
+                        b2.addEventListener("click", async () => {
+                            if (window.__nsxRuntime?.checkWatchedPostsNow) {
+                                b2.disabled = true;
+                                b2.textContent = "⏳ 正在检查...";
+                                try {
+                                    await window.__nsxRuntime.checkWatchedPostsNow({ manual: true });
+                                    flashSaved("✓ 关注帖子检查完成");
+                                } finally {
+                                    b2.disabled = false;
+                                    b2.textContent = "🔄 立即检查全部关注";
+                                }
+                            }
+                        });
                     }
 
                     card.dataset.searchText = `${m.label || ""} ${entry.key} ${body.textContent || ""}`.toLowerCase();
@@ -4445,7 +4492,7 @@ html.dark-layout #mjj-cc-overlay {
 • <b>MJJ 基础与视觉设置</b>（全部开关、等级过滤阈值、配色、快捷键等）<br>
 • <b>AI 画像全量配置</b>（DeepSeek / OpenAI API Key、模型参数、自定义 Prompt 预设、图床 Token）<br>
 • <b>私信云备份配置</b>（WebDAV / Cloudflare R2 服务器地址、凭证与保留策略）<br>
-• <b>本地持久数据</b>（屏蔽关键词、好友名单与备注、黑名单、浏览历史记录、快捷回复）`;
+• <b>本地持久数据</b>（屏蔽关键词、关注帖子列表、好友名单与备注、黑名单、浏览历史记录、快捷回复）`;
                 const bkBtns = el("div", "mjj-btn-row", bkSuite);
                 const expBtn = el("button", "mjj-btn is-primary", bkBtns);
                 expBtn.type = "button";
@@ -4467,7 +4514,7 @@ html.dark-layout #mjj-cc-overlay {
                 settingsLabel.appendChild(autoBackupSwitch.wrap);
                 autoBackupSwitch.input.setAttribute("aria-label", "自动备份设置到云端");
                 el("div", "mjj-suite-desc", cloudSettingsCard).textContent =
-                    "请先启用私信云备份并保存 WebDAV 或 R2 通道。设置变更后会上传基础设置、AI 与图床配置（含密钥）、快捷回复、关键词和好友/黑名单。打开论坛首页也会检查待备份的设置。";
+                    "请先启用私信云备份并保存 WebDAV 或 R2 通道。设置变更后会上传基础设置、AI 与图床配置（含密钥）、快捷回复、关键词、关注帖子和好友/黑名单。打开论坛首页也会检查待备份的设置。";
                 const settingsCloudBtns = el("div", "mjj-btn-row", cloudSettingsCard);
                 addBackupHistoryButton(settingsCloudBtns);
                 const cloudConfigBtn = el("button", "mjj-btn", settingsCloudBtns);
@@ -4600,6 +4647,7 @@ html.dark-layout #mjj-cc-overlay {
             window.__nsxRuntime.toggleNewTab = () => switchNewTab();
             window.__nsxRuntime.triggerTopDrawer = (kind) => {
                 const map = {
+                    watch: ["#nsx-icon-group .watch-dropdown-on", "🧭 辅助工具"],
                     filter: ["#nsx-icon-group .filter-dropdown-on", "🚫 过滤设置"],
                     relation: ["#nsx-icon-group .relation-dropdown-on", "🤝 社交关系"],
                     history: ["#nsx-icon-group .history-dropdown-on", "🧭 辅助工具"]
@@ -4622,7 +4670,9 @@ html.dark-layout #mjj-cc-overlay {
                     newTabText: nt ? "✅ 开启" : "❌ 关闭",
                     aiText: statsNow.aiText,
                     imageHostText: imgSt?.summary || (store.get("image_upload.api_key", "") ? "NodeImage" : "5 大图床"),
-                    levelCacheCount: statsNow.levelCacheCount
+                    levelCacheCount: statsNow.levelCacheCount,
+                    watchCount: statsNow.watchCount,
+                    watchUnreadCount: statsNow.watchUnreadCount
                 };
             };
 
@@ -6235,10 +6285,11 @@ html.dark-layout #mjj-cc-overlay {
 <symbol id="envelope-one" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"><path d="M4 39h40V9H4z"/><path d="m4 9 20 15L44 9"/></g></symbol>
 <symbol id="remind-6nce9p47" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"><path d="M24 44c1.387 0 2.732-.123 4.023-.357M44 24a20 20 0 0 0-40 0c0 4.59 1.55 8.82 4.157 12.194L4 44l7.806-4.157A19.9 19.9 0 0 0 24 44a20 20 0 0 0 4.023-.357"/><path d="M33.805 40a6 6 0 1 0 5.857-9.805"/></g></symbol>
 <symbol id="down" viewBox="0 0 48 48"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="m36 18-12 12-12-12"/></symbol>
+<symbol id="nsx-bell" viewBox="0 0 48 48"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"><path d="M24 4c-7.732 0-14 6.268-14 14v11.172a4 4 0 0 1-1.172 2.828L6 34.828V36h36v-1.172L39.172 32A4 4 0 0 1 38 29.172V18c0-7.732-6.268-14-14-14Z"/><path d="M18 36a6 6 0 0 0 12 0"/></g></symbol>
 </svg>`;
 
     // ===== 基础 CSS =====
-    const BASE_CSS = `.blocked-post{display:none!important}.layui-layer-tips:has(.nsx-rep-card),.layui-layer-tips .layui-layer-content:has(.nsx-rep-card){background:transparent!important;background-color:transparent!important;box-shadow:none!important;border:none!important;padding:0!important}.layui-layer-tips:has(.nsx-rep-card) .layui-layer-TipsG{display:none!important}.nsx-post-folded>*:not(.nsx-fold-notice){display:none!important}.nsx-post-folded{background:transparent!important;background-color:transparent!important;padding:0!important;min-height:0!important;border-bottom:1px dashed rgba(148,163,184,.18)!important}.nsx-fold-notice{width:100%;box-sizing:border-box;padding:4px 12px!important;font-size:12px;line-height:1.4;color:#94a3b8!important;opacity:.7;display:flex;align-items:center;justify-content:space-between;gap:12px;transition:opacity .15s ease,background-color .15s ease}.nsx-fold-notice:hover{opacity:.95;background-color:rgba(148,163,184,.05)}.nsx-fold-notice b{font-weight:500;color:#64748b}body.dark-layout .nsx-fold-notice b,html.dark-layout .nsx-fold-notice b{color:#cbd5e1}.nsx-unfold-btn{font-size:11.5px;color:#94a3b8!important;padding:0!important;border:none!important;background:transparent!important;text-decoration:none!important;cursor:pointer;flex-shrink:0;transition:color .15s ease}.nsx-unfold-btn:hover{color:#64748b!important;border:none!important;background:transparent!important}#nsx-toggle-autoload{display:flex;justify-content:center;align-items:center}#back-to-comment{display:flex}#fast-nav-button-group .nav-item-btn:nth-last-child(4){bottom:120px}#fast-nav-button-group .nav-item-btn:nth-last-child(5){bottom:160px}#fast-nav-button-group .nav-item-btn:nth-last-child(6){bottom:200px}#fast-nav-button-group .nav-item-btn:nth-last-child(7){bottom:240px}#nsx-icon-group{display:flex;align-items:center;gap:0!important;list-style:none;border-left:1px solid var(--border-color,#e5e7eb);margin-left:6px!important;padding-left:6px!important;height:30px}#nsx-icon-group>.filter-dropdown-on,#nsx-icon-group>.relation-dropdown-on,#nsx-icon-group>.history-dropdown-on,#nsx-icon-group>.email-dropdown-on,#nsx-icon-group>.settings-dropdown-on{cursor:pointer;display:flex!important;align-items:center;justify-content:center;height:30px!important;padding:0 6px!important;min-width:auto!important;width:auto!important;margin:0!important;position:relative!important;top:0!important;transition:opacity .1s;color:inherit;text-decoration:none}#nsx-icon-group>.filter-dropdown-on svg,#nsx-icon-group>.relation-dropdown-on svg,#nsx-icon-group>.history-dropdown-on svg,#nsx-icon-group>.email-dropdown-on svg,#nsx-icon-group>.settings-dropdown-on svg{display:block!important;width:16px!important;height:16px!important;transform:translateY(0)!important}#nsx-icon-group>.filter-dropdown-on:hover,#nsx-icon-group>.relation-dropdown-on:hover,#nsx-icon-group>.history-dropdown-on:hover,#nsx-icon-group>.email-dropdown-on:hover,#nsx-icon-group>.settings-dropdown-on:hover{opacity:.6}#nsx-filter-panel,#nsx-history-panel,#nsx-rel-panel{position:fixed;right:12px;top:60px;width:min(380px,94vw);height:min(700px,80vh);background:#fff;border:1px solid #e4e4e4;border-radius:12px;box-shadow:0 16px 32px rgba(0,0,0,.12);z-index:99999;display:none;flex-direction:column;overflow:hidden}#nsx-filter-panel.show,#nsx-history-panel.show,#nsx-rel-panel.show{display:flex}.nsx-mode-layer .layui-layer-content{overflow:visible!important;padding-bottom:8px}.nsx-mode-layer .layui-form-select dl{z-index:999999!important}.dark-layout #nsx-filter-panel,.dark-layout #nsx-history-panel,.dark-layout #nsx-rel-panel{background:#1e1e1e;border-color:#3a3a3a;color:#e0e0e0}.dark-layout #nsx-icon-group{border-left-color:#3a3a3a}.msc-overlay{background-color:var(--bg-sub-color)}.nsx-mobile .md-editor .mde-toolbar{display:flex;flex-wrap:wrap;align-items:center;height:auto!important;min-height:40px;padding-right:4px;overflow:visible}.nsx-mobile .md-editor .mde-toolbar>*{flex:0 0 auto}.nsx-mobile .md-editor .mde-toolbar .toolbar-item{height:30px;line-height:30px}.nsx-mobile .md-editor .mde-toolbar .toolbar-item.right{margin-left:auto}.nsx-mobile .md-editor .mde-toolbar .toolbar-tabs{width:100%;order:-1}.nsx-mobile .layui-layer{max-width:94vw!important}.nsx-mobile .layui-layer .layui-form-label{width:auto!important;float:none!important;text-align:left!important;padding:0 0 4px!important}.nsx-mobile .layui-layer .layui-input-block{margin-left:0!important}.nsx-mobile .nsx-ai-form .layui-form-label{width:auto!important;float:none!important;text-align:left!important;padding:0 0 4px!important}.nsx-mobile .nsx-ai-form .layui-input-block{margin-left:0!important}`;
+    const BASE_CSS = `.blocked-post{display:none!important}.layui-layer-tips:has(.nsx-rep-card),.layui-layer-tips .layui-layer-content:has(.nsx-rep-card){background:transparent!important;background-color:transparent!important;box-shadow:none!important;border:none!important;padding:0!important}.layui-layer-tips:has(.nsx-rep-card) .layui-layer-TipsG{display:none!important}.nsx-post-folded>*:not(.nsx-fold-notice){display:none!important}.nsx-post-folded{background:transparent!important;background-color:transparent!important;padding:0!important;min-height:0!important;border-bottom:1px dashed rgba(148,163,184,.18)!important}.nsx-fold-notice{width:100%;box-sizing:border-box;padding:4px 12px!important;font-size:12px;line-height:1.4;color:#94a3b8!important;opacity:.7;display:flex;align-items:center;justify-content:space-between;gap:12px;transition:opacity .15s ease,background-color .15s ease}.nsx-fold-notice:hover{opacity:.95;background-color:rgba(148,163,184,.05)}.nsx-fold-notice b{font-weight:500;color:#64748b}body.dark-layout .nsx-fold-notice b,html.dark-layout .nsx-fold-notice b{color:#cbd5e1}.nsx-unfold-btn{font-size:11.5px;color:#94a3b8!important;padding:0!important;border:none!important;background:transparent!important;text-decoration:none!important;cursor:pointer;flex-shrink:0;transition:color .15s ease}.nsx-unfold-btn:hover{color:#64748b!important;border:none!important;background:transparent!important}#nsx-toggle-autoload{display:flex;justify-content:center;align-items:center}#back-to-comment{display:flex}#fast-nav-button-group .nav-item-btn:nth-last-child(4){bottom:120px}#fast-nav-button-group .nav-item-btn:nth-last-child(5){bottom:160px}#fast-nav-button-group .nav-item-btn:nth-last-child(6){bottom:200px}#fast-nav-button-group .nav-item-btn:nth-last-child(7){bottom:240px}#nsx-icon-group{display:flex;align-items:center;gap:0!important;list-style:none;border-left:1px solid var(--border-color,#e5e7eb);margin-left:6px!important;padding-left:6px!important;height:30px}#nsx-icon-group>.filter-dropdown-on,#nsx-icon-group>.relation-dropdown-on,#nsx-icon-group>.history-dropdown-on,#nsx-icon-group>.watch-dropdown-on,#nsx-icon-group>.email-dropdown-on,#nsx-icon-group>.settings-dropdown-on{cursor:pointer;display:flex!important;align-items:center;justify-content:center;height:30px!important;padding:0 6px!important;min-width:auto!important;width:auto!important;margin:0!important;position:relative!important;top:0!important;transition:opacity .1s;color:inherit;text-decoration:none}#nsx-icon-group>.filter-dropdown-on svg,#nsx-icon-group>.relation-dropdown-on svg,#nsx-icon-group>.history-dropdown-on svg,#nsx-icon-group>.watch-dropdown-on svg,#nsx-icon-group>.email-dropdown-on svg,#nsx-icon-group>.settings-dropdown-on svg{display:block!important;width:16px!important;height:16px!important;transform:translateY(0)!important}#nsx-icon-group>.filter-dropdown-on:hover,#nsx-icon-group>.relation-dropdown-on:hover,#nsx-icon-group>.history-dropdown-on:hover,#nsx-icon-group>.watch-dropdown-on:hover,#nsx-icon-group>.email-dropdown-on:hover,#nsx-icon-group>.settings-dropdown-on:hover{opacity:.6}#nsx-filter-panel,#nsx-history-panel,#nsx-rel-panel,#nsx-watch-panel{position:fixed;right:12px;top:60px;width:min(380px,94vw);height:min(700px,80vh);background:#fff;border:1px solid #e4e4e4;border-radius:12px;box-shadow:0 16px 32px rgba(0,0,0,.12);z-index:99999;display:none;flex-direction:column;overflow:hidden}#nsx-filter-panel.show,#nsx-history-panel.show,#nsx-rel-panel.show,#nsx-watch-panel.show{display:flex}.nsx-mode-layer .layui-layer-content{overflow:visible!important;padding-bottom:8px}.nsx-mode-layer .layui-form-select dl{z-index:999999!important}.dark-layout #nsx-filter-panel,.dark-layout #nsx-history-panel,.dark-layout #nsx-rel-panel,.dark-layout #nsx-watch-panel{background:#1e1e1e;border-color:#3a3a3a;color:#e0e0e0}.dark-layout #nsx-icon-group{border-left-color:#3a3a3a}.msc-overlay{background-color:var(--bg-sub-color)}.nsx-mobile .md-editor .mde-toolbar{display:flex;flex-wrap:wrap;align-items:center;height:auto!important;min-height:40px;padding-right:4px;overflow:visible}.nsx-mobile .md-editor .mde-toolbar>*{flex:0 0 auto}.nsx-mobile .md-editor .mde-toolbar .toolbar-item{height:30px;line-height:30px}.nsx-mobile .md-editor .mde-toolbar .toolbar-item.right{margin-left:auto}.nsx-mobile .md-editor .mde-toolbar .toolbar-tabs{width:100%;order:-1}.nsx-mobile .layui-layer{max-width:94vw!important}.nsx-mobile .layui-layer .layui-form-label{width:auto!important;float:none!important;text-align:left!important;padding:0 0 4px!important}.nsx-mobile .layui-layer .layui-input-block{margin-left:0!important}.nsx-mobile .nsx-ai-form .layui-form-label{width:auto!important;float:none!important;text-align:left!important;padding:0 0 4px!important}.nsx-mobile .nsx-ai-form .layui-input-block{margin-left:0!important}`;
 
     const applyRuntimeSettings = (ctx, changedKeys = []) => {
         const changed = new Set(changedKeys || []);
@@ -6248,6 +6299,7 @@ html.dark-layout #mjj-cc-overlay {
         if (has("block_low_level") || has("level_badge")) window.__nsxRuntime?.reapplyLowLevelFilter?.();
         if (has("relation")) window.__nsxRuntime?.reapplyRelation?.();
         if (has("history")) window.__nsxRuntime?.refreshHistory?.();
+        if (has("post_watch")) window.__nsxRuntime?.refreshPostWatch?.();
         if (has("open_post_in_new_tab")) {
             writeNsPreferenceConfig({ openPostInNewPage: !!ctx.store.get("open_post_in_new_tab.enabled", false) });
         }
@@ -7605,6 +7657,7 @@ html.dark-layout #mjj-cc-overlay {
                         if (!pState.open) {
                             window.__nsxPanelCtrl.filter?.close?.();
                             window.__nsxPanelCtrl.history?.close?.();
+                            window.__nsxPanelCtrl.watch?.close?.();
                         }
                         toggleRel();
                     };
@@ -18470,6 +18523,1740 @@ ${escapeDataForPrompt(payload)}
         define(blockPosts);
         define(blockViewLevel);
         define(blockLowLevelPosts);
+
+        /* ==========================================================================
+           [ 🧭 辅助工具 ] - 帖子关注与新回复通知 (Post Watch)
+           ========================================================================== */
+        const postWatch = {
+            id: "postWatch",
+            order: 395,
+            cfg: {
+                post_watch: {
+                    enabled: true,
+                    poll_interval: 60,
+                    desktop_notify: true,
+                    inpage_notify: true,
+                    sound_notify: false,
+                    ignore_self: true,
+                    auto_mark_read: true,
+                    show_list_btn: true
+                }
+            },
+            meta: {
+                post_watch: {
+                    label: "帖子关注与新回复通知",
+                    desc: "关注感兴趣的帖子，自动检测新回复并通过桌面通知、页内浮窗与顶部角标提醒（多标签页自动单点轮询防限流）",
+                    group: "🧭 辅助工具",
+                    fields: {
+                        poll_interval: {
+                            type: "SELECT",
+                            label: "自动检查间隔",
+                            valueType: "number",
+                            options: {
+                                30: "每 30 秒",
+                                60: "每 1 分钟",
+                                120: "每 2 分钟",
+                                300: "每 5 分钟",
+                                600: "每 10 分钟"
+                            }
+                        },
+                        desktop_notify: { type: "SWITCH", label: "系统桌面通知" },
+                        inpage_notify: { type: "SWITCH", label: "页内浮窗提醒" },
+                        sound_notify: { type: "SWITCH", label: "新回复提示音" },
+                        ignore_self: { type: "SWITCH", label: "忽略自己的回复" },
+                        auto_mark_read: { type: "SWITCH", label: "进入帖子尾页自动标为已读" },
+                        show_list_btn: { type: "SWITCH", label: "列表页显示快捷关注按钮" }
+                    }
+                }
+            },
+            match: () => true,
+            init(ctx) {
+                if (String(location.hash || "") === "#ns-ai-task-worker") return;
+
+                const WATCH_KEY = "nsx_watched_posts_v1";
+                const POLLER_KEY = "nsx_watch_poller_state_v1";
+                const SOUND_LOCK_KEY = "nsx_watch_sound_lock_v1";
+                const MAX_WATCHED = 50;
+                const MAX_CHECKS_PER_CYCLE = 15;
+                const REQ_SPACING_MS = 900;
+                const PAGE2_SPACING_MS = 350;
+                const HEARTBEAT_MS = 15000;
+                const FETCH_TIMEOUT_MS = 15000;
+                const TAB_ID = `pw_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+                const escHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+                const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+                const getCfg = () => ({
+                    enabled: ctx.store.get("post_watch.enabled", true) !== false,
+                    pollIntervalSec: Math.max(30, Number(ctx.store.get("post_watch.poll_interval", 60)) || 60),
+                    desktopNotify: ctx.store.get("post_watch.desktop_notify", true) !== false,
+                    inpageNotify: ctx.store.get("post_watch.inpage_notify", true) !== false,
+                    soundNotify: !!ctx.store.get("post_watch.sound_notify", false),
+                    ignoreSelf: ctx.store.get("post_watch.ignore_self", true) !== false,
+                    autoMarkRead: ctx.store.get("post_watch.auto_mark_read", true) !== false,
+                    showListBtn: ctx.store.get("post_watch.show_list_btn", true) !== false
+                });
+
+                const loadWatchMap = () => {
+                    try {
+                        const parsed = JSON.parse(localStorage.getItem(WATCH_KEY) || "{}");
+                        return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+                    } catch {
+                        return {};
+                    }
+                };
+
+                const saveWatchMap = (map, triggerCloudBackup = false) => {
+                    try {
+                        if (triggerCloudBackup) savePreferenceMap(WATCH_KEY, map);
+                        else localStorage.setItem(WATCH_KEY, JSON.stringify(map));
+                    } catch (e) {
+                        env.error("postWatch save failed", e);
+                    }
+                };
+
+                const loadPollerState = () => {
+                    try {
+                        const parsed = JSON.parse(localStorage.getItem(POLLER_KEY) || "{}");
+                        return parsed && typeof parsed === "object" ? parsed : {};
+                    } catch {
+                        return {};
+                    }
+                };
+
+                const savePollerState = (st) => {
+                    try {
+                        localStorage.setItem(POLLER_KEY, JSON.stringify(st));
+                    } catch { }
+                };
+
+                const fmtRelTime = (ts) => {
+                    const n = Number(ts) || 0;
+                    if (!n) return "";
+                    const diff = Math.max(0, Date.now() - n);
+                    if (diff < 60 * 1000) return "刚刚";
+                    if (diff < 60 * 60 * 1000) return `${Math.floor(diff / 60000)}分钟前`;
+                    if (diff < 24 * 60 * 60 * 1000) return `${Math.floor(diff / 3600000)}小时前`;
+                    const d = new Date(n);
+                    return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+                };
+
+                const decodeTempScriptConfig = (doc) => {
+                    try {
+                        const raw = doc?.getElementById?.("temp-script")?.textContent?.trim();
+                        if (!raw) return null;
+                        const bin = atob(raw);
+                        let jsonStr = "";
+                        if (typeof TextDecoder !== "undefined") {
+                            const bytes = new Uint8Array(bin.length);
+                            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                            jsonStr = new TextDecoder("utf-8").decode(bytes);
+                        } else {
+                            jsonStr = decodeURIComponent(bin.split("").map((c) => "%" + c.charCodeAt(0).toString(16).padStart(2, "0")).join(""));
+                        }
+                        return JSON.parse(jsonStr);
+                    } catch {
+                        return null;
+                    }
+                };
+
+                const cleanSnippet = (el) => {
+                    if (!el) return "";
+                    const clone = el.cloneNode(true);
+                    clone.querySelectorAll("script, style, blockquote").forEach((n) => n.remove());
+                    let text = (clone.textContent || "").replace(/\s+/g, " ").trim();
+                    if (!text) {
+                        if (el.querySelector("img")) return "[图片]";
+                        const fallback = el.cloneNode(true);
+                        fallback.querySelectorAll("script, style").forEach((n) => n.remove());
+                        text = (fallback.textContent || "").replace(/\s+/g, " ").trim();
+                    }
+                    if (!text) return "[回复内容]";
+                    return text.length > 88 ? text.slice(0, 88) + "…" : text;
+                };
+
+                const detectMaxPageFromDoc = (doc, postId, fallbackPage = 1) => {
+                    let maxPage = Math.max(1, Number(fallbackPage) || 1);
+                    const pid = String(postId).replace(/\D/g, "");
+                    if (!pid || !doc) return maxPage;
+                    const re = new RegExp(`/post-${pid}-(\\d+)`);
+                    doc.querySelectorAll('a[href*="/post-"]').forEach((a) => {
+                        const href = a.getAttribute("href") || "";
+                        const m = href.match(re);
+                        if (m) maxPage = Math.max(maxPage, Number(m[1]) || 1);
+                    });
+                    doc.querySelectorAll(".nsk-pager .pager-pos, .nsk-pager .pager-cur, .nsk-pager a").forEach((node) => {
+                        const txt = (node.textContent || "").trim();
+                        if (/^\d+$/.test(txt)) {
+                            const n = Number(txt);
+                            if (n > 0 && n < 100000) maxPage = Math.max(maxPage, n);
+                        }
+                    });
+                    return maxPage;
+                };
+
+                const extractCommentsFromDoc = (doc, cfg, pageNum = 1) => {
+                    const byFloor = new Map();
+                    const listNodes = [...(doc?.querySelectorAll?.("ul.comments .content-item, ul.comments > li") || [])];
+                    for (const item of listNodes) {
+                        let floor = 0;
+                        const floorLink = item.querySelector(".floor-link");
+                        const floorTxt = floorLink?.textContent || "";
+                        const mTxt = floorTxt.match(/#?\s*(\d+)/);
+                        if (mTxt) floor = Number(mTxt[1]) || 0;
+                        if (!floor) {
+                            const href = floorLink?.getAttribute("href") || "";
+                            const mHref = href.match(/#(\d+)$/);
+                            if (mHref) floor = Number(mHref[1]) || 0;
+                        }
+                        if (!floor && /^\d+$/.test(item.id || "")) {
+                            floor = Number(item.id) || 0;
+                        }
+                        if (floor < 1) continue;
+
+                        const authorLink = item.querySelector('.nsk-content-meta-info .author-info > a[href*="/space/"], .author-info > a[href*="/space/"], a[href*="/space/"]');
+                        const author = (authorLink?.textContent || "").trim();
+                        const authorUid = authorLink?.getAttribute("href")?.match(/\/space\/(\d+)/)?.[1] || "";
+                        const timeEl = item.querySelector("time");
+                        const timeText = (timeEl?.getAttribute("title") || timeEl?.getAttribute("datetime") || timeEl?.textContent || "").trim();
+                        const contentEl = item.querySelector(".post-content");
+                        const snippet = cleanSnippet(contentEl);
+
+                        byFloor.set(floor, {
+                            floor,
+                            page: pageNum,
+                            author: author || (authorUid ? `UID:${authorUid}` : "坛友"),
+                            authorUid,
+                            timeText,
+                            snippet
+                        });
+                    }
+
+                    if (byFloor.size === 0 && Array.isArray(cfg?.postData?.comments)) {
+                        cfg.postData.comments.forEach((c) => {
+                            const floor = Number(c?.floor ?? c?.floor_id ?? 0);
+                            if (floor < 1) return;
+                            const author = String(c?.author ?? c?.member_name ?? c?.username ?? c?.name ?? "").trim();
+                            const authorUid = String(c?.uid ?? c?.member_id ?? c?.user_id ?? "").replace(/\D/g, "");
+                            const rawText = String(c?.text ?? c?.content ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+                            const snippet = rawText ? (rawText.length > 88 ? rawText.slice(0, 88) + "…" : rawText) : "[回复内容]";
+                            byFloor.set(floor, {
+                                floor,
+                                page: pageNum,
+                                author: author || (authorUid ? `UID:${authorUid}` : "坛友"),
+                                authorUid,
+                                timeText: String(c?.created_at ?? c?.time ?? "").trim(),
+                                snippet
+                            });
+                        });
+                    }
+
+                    return [...byFloor.values()].sort((a, b) => a.floor - b.floor);
+                };
+
+                const parsePostDocument = (doc, postId, fallbackPage = 1) => {
+                    const cfg = decodeTempScriptConfig(doc);
+                    const pd = cfg?.postData || null;
+                    const titleNode = doc?.querySelector?.(".nsk-post h1, .post-content-title, h1");
+                    const rawDocTitle = (doc?.title || "").replace(/\s*[-–|]\s*(NodeSeek|DeepFlood).*$/i, "").trim();
+                    const title = String(pd?.title || titleNode?.textContent || rawDocTitle || `帖子 #${postId}`).trim();
+                    const opLink = doc?.querySelector?.('.nsk-post .nsk-content-meta-info .author-info > a[href*="/space/"], .nsk-post a[href*="/space/"]');
+                    const opName = String(pd?.op?.name || opLink?.textContent || "").trim();
+                    const opUid = String(pd?.op?.uid || opLink?.getAttribute("href")?.match(/\/space\/(\d+)/)?.[1] || "").replace(/\D/g, "");
+                    const maxPage = detectMaxPageFromDoc(doc, postId, fallbackPage);
+                    const comments = extractCommentsFromDoc(doc, cfg, fallbackPage);
+                    return { postId: String(postId), title, opName, opUid, maxPage, comments };
+                };
+
+                const getCurrentPostRoute = () => {
+                    const m = location.pathname.match(/^\/post-(\d+)(?:-(\d+))?/);
+                    if (!m) return null;
+                    return { postId: m[1], currentPage: Math.max(1, Number(m[2]) || 1) };
+                };
+
+                const buildPostTargetUrl = (item, { toUnread = true } = {}) => {
+                    const pid = String(item?.postId || "");
+                    if (!pid) return "/";
+                    if (toUnread && (Number(item?.unreadCount) || 0) > 0 && (Number(item?.firstUnreadFloor) || 0) > 0) {
+                        const p = Math.max(1, Number(item.firstUnreadPage) || Number(item.lastPage) || 1);
+                        return `/post-${pid}-${p}#${item.firstUnreadFloor}`;
+                    }
+                    const p = Math.max(1, Number(item?.lastPage) || 1);
+                    const f = Number(item?.latestFloor) || 0;
+                    return f > 0 ? `/post-${pid}-${p}#${f}` : `/post-${pid}-${p}`;
+                };
+
+                const findFloorElement = (floor) => {
+                    const f = Number(floor) || 0;
+                    if (f < 1) return null;
+                    const byId = document.getElementById(String(f));
+                    if (byId && byId.closest("ul.comments, .comments, .content-item")) return byId;
+                    const items = $$("ul.comments .content-item, ul.comments > li");
+                    for (const el of items) {
+                        const link = el.querySelector(".floor-link");
+                        const m = (link?.textContent || "").match(/#?\s*(\d+)/);
+                        if (m && Number(m[1]) === f) return el;
+                    }
+                    return null;
+                };
+
+                const flashFloorElement = (el) => {
+                    if (!el) return;
+                    el.classList.remove("nsx-watch-floor-flash");
+                    void el.offsetWidth;
+                    el.classList.add("nsx-watch-floor-flash");
+                    setTimeout(() => el.classList.remove("nsx-watch-floor-flash"), 2600);
+                };
+
+                const navigateToWatchedPost = (item, { forceNewTab = false, forceSameTab = false } = {}) => {
+                    const relUrl = buildPostTargetUrl(item, { toUnread: true });
+                    const targetUrlObj = new URL(relUrl, location.origin);
+                    const targetFloor = Number((targetUrlObj.hash || "").replace(/^#/, "")) || 0;
+                    const openNew = forceNewTab || (!forceSameTab && !!ctx.store.get("open_post_in_new_tab.enabled", false));
+
+                    if (openNew) {
+                        window.open(relUrl, "_blank");
+                        return;
+                    }
+                    if (targetUrlObj.pathname === location.pathname) {
+                        const existingEl = targetFloor ? findFloorElement(targetFloor) : null;
+                        if (existingEl) {
+                            if (targetUrlObj.hash) location.hash = targetUrlObj.hash;
+                            existingEl.scrollIntoView({ behavior: "smooth", block: "center" });
+                            flashFloorElement(existingEl);
+                            return;
+                        }
+                        if (targetUrlObj.hash) location.hash = targetUrlObj.hash;
+                        location.reload();
+                        return;
+                    }
+                    location.assign(relUrl);
+                };
+
+                const isSelfComment = (c) => {
+                    const myUid = ctx.uid ? String(ctx.uid) : "";
+                    const myName = String(ctx.user?.member_name || ctx.user?.username || "").trim().toLowerCase();
+                    if (myUid && c?.authorUid && String(c.authorUid) === myUid) return true;
+                    if (myName && c?.author && String(c.author).trim().toLowerCase() === myName) return true;
+                    return false;
+                };
+
+                const fetchPostPage = async (postId, page) => {
+                    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+                    const timer = controller ? setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS) : null;
+                    try {
+                        const resp = await fetch(`${location.origin}/post-${postId}-${page}`, {
+                            method: "GET",
+                            credentials: "include",
+                            cache: "no-store",
+                            signal: controller?.signal
+                        });
+                        if (resp.status === 404 || resp.status === 410) {
+                            return { ok: false, reason: "not_found", status: resp.status };
+                        }
+                        if (resp.status === 403 || resp.status === 429 || resp.status === 503) {
+                            return { ok: false, reason: "rate_limited", status: resp.status };
+                        }
+                        if (!resp.ok) {
+                            return { ok: false, reason: "http_error", status: resp.status };
+                        }
+                        const html = await resp.text();
+                        const looksLikeCf = /Just a moment|cf-browser-verification|challenge-platform|Attention Required/i.test(html)
+                            && !html.includes("nsk-post")
+                            && !html.includes("temp-script");
+                        if (looksLikeCf) {
+                            return { ok: false, reason: "rate_limited", status: resp.status };
+                        }
+                        const doc = new DOMParser().parseFromString(html, "text/html");
+                        const hasForumMarkers = !!(
+                            doc.getElementById("temp-script")
+                            || doc.querySelector(".nsk-post, ul.comments, #nsk-head")
+                        );
+                        if (!hasForumMarkers) {
+                            const bodyText = (doc.body?.textContent || "").slice(0, 600);
+                            if (/404|不存在|已删除|not found/i.test(bodyText)) {
+                                return { ok: false, reason: "not_found", status: resp.status };
+                            }
+                            return { ok: false, reason: "parse_error", status: resp.status };
+                        }
+                        const finalPageMatch = String(resp.url || "").match(new RegExp(`/post-${postId}-(\\d+)`));
+                        const finalPage = finalPageMatch ? Math.max(1, Number(finalPageMatch[1]) || 1) : page;
+                        const parsed = parsePostDocument(doc, postId, finalPage);
+                        return { ok: true, page: finalPage, ...parsed };
+                    } catch (err) {
+                        return { ok: false, reason: err?.name === "AbortError" ? "timeout" : "network_error" };
+                    } finally {
+                        if (timer) clearTimeout(timer);
+                    }
+                };
+
+                // ===== BroadcastChannel 跨标签页协同 =====
+                let bc = null;
+                try { bc = new BroadcastChannel("nsx_post_watch_v1"); } catch { bc = null; }
+                const broadcastMsg = (type, payload = {}) => {
+                    try { bc?.postMessage({ sender: TAB_ID, type, payload }); } catch { }
+                };
+
+                // ===== 提示音 (WebAudio) =====
+                const playNotifyChime = () => {
+                    if (!getCfg().soundNotify) return;
+                    const nowTs = Date.now();
+                    try {
+                        const prev = Number(localStorage.getItem(SOUND_LOCK_KEY) || 0);
+                        if (nowTs - prev < 1500) return;
+                        localStorage.setItem(SOUND_LOCK_KEY, String(nowTs));
+                    } catch { }
+                    try {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (!AudioCtx) return;
+                        const ac = new AudioCtx();
+                        const gain = ac.createGain();
+                        gain.gain.setValueAtTime(0.001, ac.currentTime);
+                        gain.gain.exponentialRampToValueAtTime(0.08, ac.currentTime + 0.02);
+                        gain.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.24);
+                        gain.connect(ac.destination);
+
+                        const osc = ac.createOscillator();
+                        osc.type = "sine";
+                        osc.frequency.setValueAtTime(880, ac.currentTime);
+                        osc.frequency.setValueAtTime(1174.66, ac.currentTime + 0.09);
+                        osc.connect(gain);
+                        osc.start();
+                        osc.stop(ac.currentTime + 0.25);
+                        setTimeout(() => { try { ac.close(); } catch { } }, 400);
+                    } catch { }
+                };
+
+                // ===== 页内浮窗通知 =====
+                const shownToasts = new Set();
+                let toastStack = null;
+                const showInPageToast = (data) => {
+                    if (!getCfg().enabled || !getCfg().inpageNotify) return;
+                    if (document.visibilityState !== "visible") return;
+                    const key = `${data.postId}:${data.latestFloor}`;
+                    if (shownToasts.has(key)) return;
+                    shownToasts.add(key);
+                    if (shownToasts.size > 100) shownToasts.clear();
+
+                    if (!toastStack || !toastStack.isConnected) {
+                        toastStack = document.createElement("div");
+                        toastStack.id = "nsx-watch-toast-stack";
+                        document.body.appendChild(toastStack);
+                    }
+                    while (toastStack.children.length >= 3) {
+                        toastStack.firstElementChild?.remove();
+                    }
+
+                    const card = document.createElement("div");
+                    card.className = "nsx-watch-toast";
+                    const addedLabel = data.addedCount > 1 ? `+${data.addedCount} 条新回复` : "有 1 条新回复";
+                    const replyLine = data.replyAuthor
+                        ? `${data.replyAuthor} (#${data.replyFloor}楼): ${data.replySnippet || ""}`
+                        : (data.replySnippet || "点击查看最新回复");
+
+                    card.innerHTML = `
+                        <div class="nsx-watch-toast-head">
+                            <span class="nsx-watch-toast-badge">🔔 ${escHtml(addedLabel)}</span>
+                            <button type="button" class="nsx-watch-toast-close" title="关闭">✕</button>
+                        </div>
+                        <div class="nsx-watch-toast-title">${escHtml(data.title || `帖子 #${data.postId}`)}</div>
+                        <div class="nsx-watch-toast-body">${escHtml(replyLine)}</div>
+                        <div class="nsx-watch-toast-actions">
+                            <button type="button" class="nsx-watch-toast-btn is-primary" data-act="open">查看回复 ↗</button>
+                            <button type="button" class="nsx-watch-toast-btn" data-act="read">标为已读</button>
+                        </div>
+                    `;
+
+                    let dismissTimer = null;
+                    const removeCard = () => {
+                        clearTimeout(dismissTimer);
+                        card.classList.add("is-leaving");
+                        setTimeout(() => card.remove(), 180);
+                    };
+                    const startDismiss = () => {
+                        clearTimeout(dismissTimer);
+                        dismissTimer = setTimeout(removeCard, 9000);
+                    };
+                    card.addEventListener("mouseenter", () => clearTimeout(dismissTimer));
+                    card.addEventListener("mouseleave", startDismiss);
+                    card.querySelector(".nsx-watch-toast-close")?.addEventListener("click", (e) => {
+                        e.stopPropagation();
+                        removeCard();
+                    });
+                    card.querySelector('[data-act="read"]')?.addEventListener("click", (e) => {
+                        e.stopPropagation();
+                        markPostAsRead(data.postId);
+                        removeCard();
+                    });
+                    const openTarget = (e) => {
+                        e?.stopPropagation?.();
+                        const latestItem = loadWatchMap()[String(data.postId)] || {
+                            postId: data.postId,
+                            lastPage: data.targetPage,
+                            firstUnreadPage: data.targetPage,
+                            firstUnreadFloor: data.targetFloor,
+                            latestFloor: data.latestFloor,
+                            unreadCount: data.addedCount
+                        };
+                        removeCard();
+                        navigateToWatchedPost(latestItem, { forceSameTab: false });
+                    };
+                    card.querySelector('[data-act="open"]')?.addEventListener("click", openTarget);
+                    card.addEventListener("click", openTarget);
+
+                    toastStack.appendChild(card);
+                    requestAnimationFrame(() => card.classList.add("is-show"));
+                    startDismiss();
+                    playNotifyChime();
+                };
+
+                const emitNewReplyNotification = (item, addedCount, reply) => {
+                    const cfgNow = getCfg();
+                    if (!cfgNow.enabled) return;
+                    const relUrl = buildPostTargetUrl(item, { toUnread: true });
+                    const absUrl = `${location.origin}${relUrl}`;
+                    const replyAuthor = reply?.author || item.latestReply?.author || "坛友";
+                    const replyFloor = reply?.floor || item.latestReply?.floor || item.latestFloor || 0;
+                    const replySnippet = reply?.snippet || item.latestReply?.snippet || "点击查看新回复";
+                    const notifPayload = {
+                        postId: item.postId,
+                        title: item.title,
+                        addedCount,
+                        latestFloor: item.latestFloor,
+                        targetPage: item.firstUnreadPage || item.lastPage || 1,
+                        targetFloor: item.firstUnreadFloor || replyFloor,
+                        replyAuthor,
+                        replyFloor,
+                        replySnippet,
+                        absUrl
+                    };
+
+                    if (cfgNow.desktopNotify && typeof GM_notification === "function") {
+                        try {
+                            const nTitle = `💬 ${ctx.site?.name || "MJJ"} 关注帖有 ${addedCount} 条新回复`;
+                            const nText = `《${(item.title || "").slice(0, 42)}》\n${replyAuthor} (#${replyFloor}楼): ${replySnippet}`;
+                            GM_notification({
+                                title: nTitle,
+                                text: nText,
+                                clickUrl: absUrl,
+                                timeout: 8000,
+                                onclick: () => {
+                                    try { GM_openInTab(absUrl, { active: true, insert: true, setParent: true }); }
+                                    catch { window.open(absUrl, "_blank"); }
+                                }
+                            });
+                        } catch (e) {
+                            env.error("postWatch GM_notification failed", e);
+                        }
+                    }
+
+                    if (cfgNow.inpageNotify) {
+                        showInPageToast(notifPayload);
+                        broadcastMsg("NOTIFY_INPAGE", notifPayload);
+                    }
+                };
+
+                // ===== 关注状态操作 =====
+                const getWatchStats = () => {
+                    const map = loadWatchMap();
+                    const vals = Object.values(map);
+                    const unreadPosts = vals.filter((it) => (Number(it?.unreadCount) || 0) > 0).length;
+                    const unreadCount = vals.reduce((s, it) => s + Math.max(0, Number(it?.unreadCount) || 0), 0);
+                    return { count: vals.length, unreadPosts, unreadCount };
+                };
+
+                const markPostAsRead = (postId, { silentBroadcast = false } = {}) => {
+                    const pid = String(postId || "");
+                    if (!pid) return false;
+                    const map = loadWatchMap();
+                    const item = map[pid];
+                    if (!item) return false;
+                    if (!item.unreadCount && item.lastSeenFloor >= item.latestFloor) return false;
+                    item.lastSeenFloor = Math.max(Number(item.lastSeenFloor) || 0, Number(item.latestFloor) || 0);
+                    item.unreadCount = 0;
+                    item.firstUnreadFloor = 0;
+                    item.firstUnreadPage = item.lastPage || 1;
+                    saveWatchMap(map, false);
+                    if (!silentBroadcast) broadcastMsg("UPDATE", { postId: pid });
+                    refreshAllUI();
+                    return true;
+                };
+
+                const markAllAsRead = () => {
+                    const map = loadWatchMap();
+                    let changed = false;
+                    Object.values(map).forEach((item) => {
+                        if ((Number(item.unreadCount) || 0) > 0 || (Number(item.lastSeenFloor) || 0) < (Number(item.latestFloor) || 0)) {
+                            item.lastSeenFloor = Math.max(Number(item.lastSeenFloor) || 0, Number(item.latestFloor) || 0);
+                            item.unreadCount = 0;
+                            item.firstUnreadFloor = 0;
+                            item.firstUnreadPage = item.lastPage || 1;
+                            changed = true;
+                        }
+                    });
+                    if (changed) {
+                        saveWatchMap(map, false);
+                        broadcastMsg("UPDATE", {});
+                        refreshAllUI();
+                    }
+                    return changed;
+                };
+
+                const unfollowPost = (postId) => {
+                    const pid = String(postId || "");
+                    if (!pid) return false;
+                    const map = loadWatchMap();
+                    if (!map[pid]) return false;
+                    delete map[pid];
+                    saveWatchMap(map, true);
+                    broadcastMsg("UPDATE", { postId: pid });
+                    refreshAllUI();
+                    return true;
+                };
+
+                const followPost = async ({ postId, title, author = "", authorUid = "", fromCurrentPage = false }) => {
+                    const pid = String(postId || "").replace(/\D/g, "");
+                    if (!pid) return false;
+                    const map = loadWatchMap();
+                    if (map[pid]) return true;
+                    if (Object.keys(map).length >= MAX_WATCHED) {
+                        ctx.ui.warning?.(`最多同时关注 ${MAX_WATCHED} 个帖子，请先取消部分旧关注`);
+                        return false;
+                    }
+
+                    let entry = {
+                        postId: pid,
+                        title: String(title || `帖子 #${pid}`).trim(),
+                        author: String(author || "").trim(),
+                        authorUid: String(authorUid || "").replace(/\D/g, ""),
+                        followedAt: Date.now(),
+                        initialized: false,
+                        lastPage: 1,
+                        lastSeenFloor: 0,
+                        latestFloor: 0,
+                        lastNotifiedFloor: 0,
+                        unreadCount: 0,
+                        firstUnreadFloor: 0,
+                        firstUnreadPage: 1,
+                        latestReply: null,
+                        lastCheckedAt: 0,
+                        status: "ok",
+                        lastError: ""
+                    };
+
+                    let needBaselineFetch = true;
+                    if (fromCurrentPage) {
+                        const route = getCurrentPostRoute();
+                        if (route && route.postId === pid) {
+                            const parsed = parsePostDocument(document, pid, route.currentPage);
+                            entry.title = parsed.title || entry.title;
+                            entry.author = parsed.opName || entry.author;
+                            entry.authorUid = parsed.opUid || entry.authorUid;
+                            entry.lastPage = parsed.maxPage;
+
+                            if (route.currentPage >= parsed.maxPage) {
+                                const lastCmt = parsed.comments[parsed.comments.length - 1] || null;
+                                const topFloor = lastCmt ? lastCmt.floor : 0;
+                                entry.initialized = true;
+                                entry.lastSeenFloor = topFloor;
+                                entry.latestFloor = topFloor;
+                                entry.lastNotifiedFloor = topFloor;
+                                entry.lastCheckedAt = Date.now();
+                                if (lastCmt) {
+                                    entry.latestReply = { ...lastCmt, detectedAt: Date.now() };
+                                }
+                                needBaselineFetch = false;
+                            }
+                        }
+                    }
+
+                    map[pid] = entry;
+                    saveWatchMap(map, true);
+                    broadcastMsg("UPDATE", { postId: pid });
+                    refreshAllUI();
+
+                    if (needBaselineFetch) {
+                        checkSinglePost(pid, { silent: true }).catch(() => { });
+                    }
+                    return true;
+                };
+
+                // ===== 核心单帖检测与轮询调度 =====
+                const inflightPostChecks = new Map();
+                let isCycleChecking = false;
+
+                const checkSinglePost = async (postId, { silent = false } = {}) => {
+                    const pid = String(postId || "");
+                    if (!pid) return { ok: false, skipped: true };
+                    if (inflightPostChecks.has(pid)) return inflightPostChecks.get(pid);
+
+                    const task = (async () => {
+                        const initMap = loadWatchMap();
+                        const initItem = initMap[pid];
+                        if (!initItem) return { ok: false, skipped: true };
+
+                        const startPage = Math.max(1, Number(initItem.lastPage) || 1);
+                        const r1 = await fetchPostPage(pid, startPage);
+                        if (!r1.ok) {
+                            if (r1.reason === "rate_limited") {
+                                return { ok: false, rateLimited: true, reason: r1.reason };
+                            }
+                            const mNow = loadWatchMap();
+                            if (mNow[pid]) {
+                                mNow[pid].lastCheckedAt = Date.now();
+                                if (r1.reason === "not_found") {
+                                    mNow[pid].status = "not_found";
+                                    mNow[pid].lastError = "帖子不存在或已删除";
+                                } else {
+                                    mNow[pid].lastError = "网络波动，稍后重试";
+                                }
+                                saveWatchMap(mNow, false);
+                                broadcastMsg("UPDATE", { postId: pid });
+                                refreshAllUI();
+                            }
+                            return { ok: false, reason: r1.reason };
+                        }
+
+                        let maxPage = r1.maxPage;
+                        let title = r1.title;
+                        let opName = r1.opName;
+                        let opUid = r1.opUid;
+                        const mergedByFloor = new Map();
+                        r1.comments.forEach((c) => mergedByFloor.set(c.floor, { ...c, page: r1.page }));
+
+                        if (maxPage > r1.page) {
+                            await sleep(PAGE2_SPACING_MS);
+                            const r2 = await fetchPostPage(pid, maxPage);
+                            if (!r2.ok && r2.reason === "rate_limited") {
+                                return { ok: false, rateLimited: true, reason: r2.reason };
+                            }
+                            if (r2.ok) {
+                                maxPage = Math.max(maxPage, r2.maxPage);
+                                if (r2.title) title = r2.title;
+                                if (r2.opName) opName = r2.opName;
+                                if (r2.opUid) opUid = r2.opUid;
+                                r2.comments.forEach((c) => mergedByFloor.set(c.floor, { ...c, page: r2.page }));
+                            }
+                        } else if (r1.comments.length === 0 && r1.page > 1 && r1.maxPage < r1.page) {
+                            await sleep(PAGE2_SPACING_MS);
+                            const fallbackPage = Math.max(1, r1.maxPage);
+                            const r2 = await fetchPostPage(pid, fallbackPage);
+                            if (r2.ok) {
+                                maxPage = r2.maxPage;
+                                r2.comments.forEach((c) => mergedByFloor.set(c.floor, { ...c, page: r2.page }));
+                            }
+                        }
+
+                        const allComments = [...mergedByFloor.values()].sort((a, b) => a.floor - b.floor);
+                        const newestComment = allComments.length ? allComments[allComments.length - 1] : null;
+                        const highestFloor = newestComment ? newestComment.floor : 0;
+
+                        const freshMap = loadWatchMap();
+                        const item = freshMap[pid];
+                        if (!item) return { ok: false, skipped: true };
+
+                        const nowTs = Date.now();
+                        if (title) item.title = title;
+                        if (opName) item.author = opName;
+                        if (opUid) item.authorUid = opUid;
+                        item.lastPage = maxPage;
+                        item.lastCheckedAt = nowTs;
+                        item.status = "ok";
+                        item.lastError = "";
+
+                        if (!item.initialized || silent) {
+                            item.initialized = true;
+                            item.latestFloor = Math.max(Number(item.latestFloor) || 0, highestFloor);
+                            item.lastSeenFloor = Math.max(Number(item.lastSeenFloor) || 0, item.latestFloor);
+                            item.lastNotifiedFloor = Math.max(Number(item.lastNotifiedFloor) || 0, item.latestFloor);
+                            item.unreadCount = 0;
+                            item.firstUnreadFloor = 0;
+                            item.firstUnreadPage = maxPage;
+                            if (newestComment) {
+                                item.latestReply = { ...newestComment, detectedAt: nowTs };
+                            }
+                            saveWatchMap(freshMap, false);
+                            broadcastMsg("UPDATE", { postId: pid });
+                            refreshAllUI();
+                            return { ok: true, added: 0, initializedNow: true };
+                        }
+
+                        const prevLatest = Number(item.latestFloor) || 0;
+                        if (highestFloor > prevLatest) {
+                            const ignoreSelf = getCfg().ignoreSelf;
+                            const newComments = allComments.filter((c) => c.floor > prevLatest);
+                            const otherNew = newComments.filter((c) => !ignoreSelf || !isSelfComment(c));
+                            const gapCount = newComments.length > 0 && newComments[0].floor > prevLatest + 1
+                                ? (newComments[0].floor - prevLatest - 1)
+                                : 0;
+                            const addedUnread = otherNew.length + gapCount;
+
+                            item.latestFloor = highestFloor;
+                            if (newestComment) {
+                                item.latestReply = { ...newestComment, detectedAt: nowTs };
+                            }
+
+                            if (addedUnread > 0) {
+                                item.unreadCount = (Number(item.unreadCount) || 0) + addedUnread;
+                                if (!item.firstUnreadFloor) {
+                                    if (gapCount > 0) {
+                                        item.firstUnreadFloor = prevLatest + 1;
+                                        item.firstUnreadPage = Math.min(maxPage, startPage);
+                                    } else {
+                                        item.firstUnreadFloor = otherNew[0].floor;
+                                        item.firstUnreadPage = otherNew[0].page || maxPage;
+                                    }
+                                }
+                                const shouldNotify = highestFloor > (Number(item.lastNotifiedFloor) || 0);
+                                const notifyReply = otherNew[otherNew.length - 1] || newestComment;
+                                item.lastNotifiedFloor = highestFloor;
+                                saveWatchMap(freshMap, false);
+                                broadcastMsg("UPDATE", { postId: pid });
+                                refreshAllUI();
+                                if (shouldNotify) {
+                                    emitNewReplyNotification(item, addedUnread, notifyReply);
+                                }
+                                return { ok: true, added: addedUnread };
+                            }
+
+                            if ((Number(item.unreadCount) || 0) === 0) {
+                                item.lastSeenFloor = Math.max(Number(item.lastSeenFloor) || 0, highestFloor);
+                            }
+                            item.lastNotifiedFloor = Math.max(Number(item.lastNotifiedFloor) || 0, highestFloor);
+                            saveWatchMap(freshMap, false);
+                            broadcastMsg("UPDATE", { postId: pid });
+                            refreshAllUI();
+                            return { ok: true, added: 0 };
+                        }
+
+                        saveWatchMap(freshMap, false);
+                        broadcastMsg("UPDATE", { postId: pid });
+                        refreshAllUI();
+                        return { ok: true, added: 0 };
+                    })();
+
+                    inflightPostChecks.set(pid, task);
+                    try {
+                        return await task;
+                    } finally {
+                        inflightPostChecks.delete(pid);
+                    }
+                };
+
+                const runCheckCycle = async ({ manual = false } = {}) => {
+                    const cfgNow = getCfg();
+                    if (!cfgNow.enabled) return { checked: 0, totalAdded: 0 };
+                    if (isCycleChecking) return { checked: 0, totalAdded: 0, busy: true };
+
+                    const map = loadWatchMap();
+                    const candidates = Object.values(map)
+                        .filter((it) => manual || it.status !== "not_found")
+                        .sort((a, b) => (Number(a.lastCheckedAt) || 0) - (Number(b.lastCheckedAt) || 0))
+                        .slice(0, manual ? MAX_WATCHED : MAX_CHECKS_PER_CYCLE);
+
+                    if (!candidates.length) return { checked: 0, totalAdded: 0 };
+
+                    isCycleChecking = true;
+                    const st = loadPollerState();
+                    st.lastPollAt = Date.now();
+                    if (manual) st.backoffUntil = 0;
+                    savePollerState(st);
+                    updateDrawerStatusText("正在检查新回复...");
+
+                    let checked = 0;
+                    let totalAdded = 0;
+                    let rateLimited = false;
+                    try {
+                        for (let i = 0; i < candidates.length; i++) {
+                            if (!getCfg().enabled) break;
+                            const res = await checkSinglePost(candidates[i].postId, { silent: false });
+                            if (res?.rateLimited) {
+                                rateLimited = true;
+                                const curSt = loadPollerState();
+                                const nextStep = Math.min((Number(curSt.backoffStep) || 0) + 1, 4);
+                                const backoffMs = Math.min(15 * 60 * 1000, 120 * 1000 * Math.pow(2, nextStep - 1));
+                                curSt.backoffStep = nextStep;
+                                curSt.backoffUntil = Date.now() + backoffMs;
+                                savePollerState(curSt);
+                                break;
+                            }
+                            if (res?.ok) {
+                                checked++;
+                                totalAdded += Number(res.added) || 0;
+                            }
+                            if (i < candidates.length - 1) {
+                                await sleep(REQ_SPACING_MS);
+                            }
+                        }
+                        if (!rateLimited && checked > 0) {
+                            const curSt = loadPollerState();
+                            curSt.backoffStep = 0;
+                            curSt.backoffUntil = 0;
+                            curSt.lastPollAt = Date.now();
+                            savePollerState(curSt);
+                        }
+                    } finally {
+                        isCycleChecking = false;
+                        refreshAllUI();
+                    }
+                    return { checked, totalAdded, rateLimited };
+                };
+
+                let heartbeatTimer = null;
+                const pollerTick = () => {
+                    const cfgNow = getCfg();
+                    if (!cfgNow.enabled) return;
+                    const map = loadWatchMap();
+                    if (!Object.keys(map).length) return;
+
+                    const nowTs = Date.now();
+                    const pollMs = cfgNow.pollIntervalSec * 1000;
+                    const st = loadPollerState();
+                    if (st.backoffUntil && nowTs < st.backoffUntil) return;
+
+                    const hasValidLeader = st.leaderId && st.leaderId !== TAB_ID && (Number(st.leaseUntil) || 0) > nowTs;
+                    if (hasValidLeader) return;
+
+                    st.leaderId = TAB_ID;
+                    st.leaseUntil = nowTs + Math.max(45000, pollMs + 25000);
+                    savePollerState(st);
+
+                    const lastPollAt = Number(st.lastPollAt) || 0;
+                    if (!isCycleChecking && nowTs - lastPollAt >= pollMs - 2000) {
+                        runCheckCycle({ manual: false }).catch((e) => env.error("postWatch cycle error", e));
+                    }
+                };
+
+                const startPoller = () => {
+                    if (heartbeatTimer) clearInterval(heartbeatTimer);
+                    if (!getCfg().enabled) return;
+                    heartbeatTimer = setInterval(pollerTick, HEARTBEAT_MS);
+                    setTimeout(pollerTick, 4000);
+                };
+
+                const stopPoller = () => {
+                    if (heartbeatTimer) {
+                        clearInterval(heartbeatTimer);
+                        heartbeatTimer = null;
+                    }
+                    const st = loadPollerState();
+                    if (st.leaderId === TAB_ID) {
+                        st.leaseUntil = 0;
+                        savePollerState(st);
+                    }
+                };
+
+                addEventListener("beforeunload", () => {
+                    const st = loadPollerState();
+                    if (st.leaderId === TAB_ID) {
+                        st.leaseUntil = 0;
+                        savePollerState(st);
+                    }
+                });
+
+                // ===== 样式注入 =====
+                addStyle("nsx-post-watch-style", `
+                    #nsx-icon-group > .watch-dropdown-on { position: relative !important; }
+                    .nsx-watch-badge {
+                        position: absolute; top: 1px; right: -2px;
+                        min-width: 15px; height: 15px; padding: 0 4px;
+                        border-radius: 999px; background: #ef4444; color: #fff;
+                        font-size: 10px; font-weight: 700; line-height: 15px;
+                        text-align: center; box-sizing: border-box;
+                        box-shadow: 0 0 0 1.5px var(--bg-main-color, #fff);
+                        pointer-events: none; display: none;
+                    }
+                    .nsx-watch-badge.is-visible { display: inline-block; }
+                    .dark-layout .nsx-watch-badge { box-shadow: 0 0 0 1.5px #1e1e1e; }
+
+                    .nsx-post-watch-bar {
+                        display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+                        margin: 8px 0 10px; font-size: 12px; line-height: 1.4;
+                    }
+                    .nsx-watch-toggle-btn {
+                        display: inline-flex; align-items: center; gap: 5px;
+                        padding: 4px 11px; border-radius: 999px;
+                        border: 1px solid rgba(148, 163, 184, 0.45);
+                        background: rgba(148, 163, 184, 0.08);
+                        color: inherit; font-size: 12px; font-weight: 600;
+                        cursor: pointer; transition: all 0.16s ease; user-select: none;
+                    }
+                    .nsx-watch-toggle-btn:hover {
+                        border-color: #10b981; color: #059669; background: rgba(16, 185, 129, 0.1);
+                    }
+                    .nsx-watch-toggle-btn.is-watched {
+                        border-color: rgba(16, 185, 129, 0.55);
+                        background: rgba(16, 185, 129, 0.14);
+                        color: #059669;
+                    }
+                    .nsx-watch-toggle-btn.is-watched:hover {
+                        border-color: rgba(239, 68, 68, 0.55);
+                        background: rgba(239, 68, 68, 0.1);
+                        color: #ef4444;
+                    }
+                    .dark-layout .nsx-watch-toggle-btn.is-watched { color: #34d399; }
+                    .dark-layout .nsx-watch-toggle-btn.is-watched:hover { color: #f87171; }
+                    .nsx-watch-unread-jump {
+                        display: inline-flex; align-items: center; gap: 4px;
+                        padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(239, 68, 68, 0.4);
+                        background: rgba(239, 68, 68, 0.12); color: #dc2626;
+                        font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.15s ease;
+                    }
+                    .nsx-watch-unread-jump:hover { background: rgba(239, 68, 68, 0.2); }
+                    .dark-layout .nsx-watch-unread-jump { color: #fca5a5; }
+                    .nsx-watch-meta { color: #64748b; font-size: 11.5px; }
+                    .dark-layout .nsx-watch-meta { color: #94a3b8; }
+                    .nsx-watch-mini-btn {
+                        border: 1px solid rgba(148, 163, 184, 0.35); background: transparent;
+                        color: #64748b; border-radius: 6px; padding: 2px 7px; font-size: 11.5px;
+                        cursor: pointer; transition: all 0.15s ease;
+                    }
+                    .nsx-watch-mini-btn:hover { border-color: #10b981; color: #10b981; }
+                    .dark-layout .nsx-watch-mini-btn { color: #94a3b8; }
+
+                    .nsx-list-watch-wrap {
+                        display: inline-flex; align-items: center; gap: 4px;
+                        margin-left: 6px; vertical-align: middle;
+                    }
+                    .nsx-list-watch-btn {
+                        display: inline-flex; align-items: center; gap: 2px;
+                        padding: 1px 6px; border-radius: 999px;
+                        border: 1px solid rgba(148, 163, 184, 0.35);
+                        background: transparent; color: #94a3b8;
+                        font-size: 11px; line-height: 1.45; font-weight: 500;
+                        cursor: pointer; opacity: 0.45; transition: all 0.15s ease;
+                        vertical-align: middle;
+                    }
+                    .post-list-item:hover .nsx-list-watch-btn,
+                    .nsx-list-watch-btn:focus-visible,
+                    .nsx-list-watch-btn.is-watched { opacity: 1; }
+                    .nsx-list-watch-btn:hover {
+                        border-color: #10b981; color: #059669; background: rgba(16, 185, 129, 0.1);
+                    }
+                    .nsx-list-watch-btn.is-watched {
+                        border-color: rgba(16, 185, 129, 0.45);
+                        background: rgba(16, 185, 129, 0.12);
+                        color: #059669; font-weight: 600;
+                    }
+                    .dark-layout .nsx-list-watch-btn.is-watched { color: #34d399; }
+                    .nsx-list-watch-unread {
+                        display: inline-flex; align-items: center;
+                        padding: 1px 6px; border-radius: 999px;
+                        background: #ef4444; color: #fff;
+                        font-size: 10.5px; font-weight: 700; line-height: 1.4;
+                        cursor: pointer; border: 0;
+                    }
+                    .nsx-list-watch-unread:hover { background: #dc2626; }
+
+                    .nsx-watch-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 6px; }
+                    .nsx-watch-title-box { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+                    .nsx-watch-title { font-size: 15px; font-weight: 600; }
+                    .nsx-watch-sub { font-size: 11px; color: #888; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+                    .nsx-watch-head-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+                    .nsx-watch-action { border: 0; background: 0; color: #666; cursor: pointer; font-size: 12px; padding: 4px 7px; border-radius: 6px; }
+                    .nsx-watch-action:hover { background: #f2f3f5; color: #10b981; }
+                    .nsx-watch-search { display: flex; align-items: center; gap: 6px; margin: 0 12px 8px; border: 1px solid #e1e1e1; border-radius: 8px; padding: 6px 8px; }
+                    .nsx-watch-search input { border: 0; background: 0; outline: 0; width: 100%; font-size: 13px; color: inherit; }
+                    .nsx-watch-tabs { display: flex; gap: 16px; padding: 0 12px 6px; border-bottom: 1px solid #f0f0f0; }
+                    .nsx-watch-tab { border: 0; background: 0; cursor: pointer; color: #6b6b6b; font-size: 12px; padding: 6px 0; font-weight: 600; border-bottom: 2px solid transparent; }
+                    .nsx-watch-tab.is-active { color: #10b981; border-bottom-color: #10b981; }
+                    .nsx-watch-list { flex: 1; overflow-y: auto; padding: 6px 8px 12px; }
+                    .nsx-watch-item {
+                        display: flex; align-items: flex-start; gap: 9px;
+                        padding: 9px 8px; border-radius: 10px;
+                        transition: background 0.15s ease;
+                    }
+                    .nsx-watch-item:hover { background: #f5f7fb; }
+                    .nsx-watch-item.has-unread { background: rgba(16, 185, 129, 0.06); }
+                    .nsx-watch-item.has-unread:hover { background: rgba(16, 185, 129, 0.11); }
+                    .nsx-watch-avatar {
+                        width: 30px; height: 30px; border-radius: 50%;
+                        background: #e2e8f0; color: #64748b;
+                        display: flex; align-items: center; justify-content: center;
+                        overflow: hidden; flex-shrink: 0; font-size: 13px; font-weight: 700; margin-top: 2px;
+                    }
+                    .nsx-watch-avatar img { width: 100%; height: 100%; object-fit: cover; }
+                    .nsx-watch-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+                    .nsx-watch-item-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+                    .nsx-watch-item-link {
+                        flex: 1; min-width: 0; text-decoration: none; color: inherit;
+                        font-size: 13px; font-weight: 600; line-height: 1.35;
+                        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+                        cursor: pointer;
+                    }
+                    .nsx-watch-item-link:hover { color: #10b981; }
+                    .nsx-watch-pill {
+                        flex-shrink: 0; padding: 1px 6px; border-radius: 999px;
+                        background: #ef4444; color: #fff; font-size: 10.5px; font-weight: 700;
+                    }
+                    .nsx-watch-snippet {
+                        font-size: 11.5px; color: #64748b; line-height: 1.4;
+                        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+                    }
+                    .nsx-watch-item-foot {
+                        display: flex; align-items: center; justify-content: space-between; gap: 6px;
+                        font-size: 11px; color: #94a3b8;
+                    }
+                    .nsx-watch-item-ops { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+                    .nsx-watch-op-btn {
+                        border: 0; background: transparent; color: #94a3b8;
+                        cursor: pointer; font-size: 11px; padding: 2px 5px; border-radius: 5px;
+                    }
+                    .nsx-watch-op-btn:hover { background: rgba(148, 163, 184, 0.16); color: #10b981; }
+                    .nsx-watch-op-btn.is-danger:hover { color: #ef4444; background: rgba(239, 68, 68, 0.12); }
+                    .nsx-watch-empty { padding: 28px 14px; color: #94a3b8; font-size: 12.5px; text-align: center; line-height: 1.65; }
+
+                    .dark-layout .nsx-watch-action { color: #999; }
+                    .dark-layout .nsx-watch-action:hover { background: #2a2a2a; color: #34d399; }
+                    .dark-layout .nsx-watch-search { border-color: #3a3a3a; }
+                    .dark-layout .nsx-watch-tabs { border-bottom-color: #3a3a3a; }
+                    .dark-layout .nsx-watch-tab { color: #999; }
+                    .dark-layout .nsx-watch-item:hover { background: #2a2a2a; }
+                    .dark-layout .nsx-watch-item.has-unread { background: rgba(16, 185, 129, 0.1); }
+                    .dark-layout .nsx-watch-item.has-unread:hover { background: rgba(16, 185, 129, 0.16); }
+                    .dark-layout .nsx-watch-avatar { background: #334155; color: #cbd5e1; }
+                    .dark-layout .nsx-watch-snippet { color: #94a3b8; }
+
+                    #nsx-watch-toast-stack {
+                        position: fixed; right: 16px; bottom: 18px; z-index: 99998;
+                        display: flex; flex-direction: column; gap: 10px;
+                        width: min(340px, calc(100vw - 24px)); pointer-events: none;
+                    }
+                    .nsx-watch-toast {
+                        pointer-events: auto; background: #ffffff; color: #0f172a;
+                        border: 1px solid rgba(16, 185, 129, 0.4);
+                        border-left: 4px solid #10b981;
+                        border-radius: 12px; padding: 11px 12px;
+                        box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+                        cursor: pointer; opacity: 0; transform: translateY(10px);
+                        transition: opacity 0.18s ease, transform 0.18s ease;
+                    }
+                    .nsx-watch-toast.is-show { opacity: 1; transform: translateY(0); }
+                    .nsx-watch-toast.is-leaving { opacity: 0; transform: translateY(8px); }
+                    .dark-layout .nsx-watch-toast {
+                        background: #1e293b; color: #f1f5f9;
+                        border-color: rgba(16, 185, 129, 0.45);
+                        box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45);
+                    }
+                    .nsx-watch-toast-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; }
+                    .nsx-watch-toast-badge { font-size: 11.5px; font-weight: 700; color: #059669; }
+                    .dark-layout .nsx-watch-toast-badge { color: #34d399; }
+                    .nsx-watch-toast-close { border: 0; background: transparent; color: #94a3b8; cursor: pointer; font-size: 12px; padding: 0 4px; }
+                    .nsx-watch-toast-close:hover { color: #ef4444; }
+                    .nsx-watch-toast-title {
+                        font-size: 13px; font-weight: 700; line-height: 1.35; margin-bottom: 4px;
+                        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+                    }
+                    .nsx-watch-toast-body {
+                        font-size: 12px; color: #475569; line-height: 1.45;
+                        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+                    }
+                    .dark-layout .nsx-watch-toast-body { color: #cbd5e1; }
+                    .nsx-watch-toast-actions { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+                    .nsx-watch-toast-btn {
+                        border: 1px solid rgba(148, 163, 184, 0.35); background: transparent;
+                        color: inherit; border-radius: 7px; padding: 3px 9px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+                    }
+                    .nsx-watch-toast-btn:hover { border-color: #10b981; color: #10b981; }
+                    .nsx-watch-toast-btn.is-primary {
+                        border-color: #10b981; background: #10b981; color: #fff;
+                    }
+                    .nsx-watch-toast-btn.is-primary:hover { background: #059669; color: #fff; }
+
+                    @keyframes nsxWatchFloorFlash {
+                        0% { background-color: rgba(16, 185, 129, 0.24); }
+                        100% { background-color: transparent; }
+                    }
+                    .nsx-watch-floor-flash { animation: nsxWatchFloorFlash 2.4s ease-out; border-radius: 8px; }
+                `);
+
+                // ===== 顶部栏图标与悬浮管理抽屉 =====
+                let trigger = null;
+                let badgeEl = null;
+                let panel = null;
+                const drawerState = { open: false, tab: "all", kw: "" };
+
+                const ensureTopBarTrigger = () => {
+                    if (!getCfg().enabled) {
+                        trigger?.remove();
+                        trigger = null;
+                        badgeEl = null;
+                        return;
+                    }
+                    const grp = ensureIconGroup();
+                    if (!grp) return;
+                    const existing = grp.querySelector(".watch-dropdown-on");
+                    if (existing) {
+                        trigger = existing;
+                        badgeEl = existing.querySelector(".nsx-watch-badge");
+                        return;
+                    }
+                    trigger = document.createElement("div");
+                    trigger.className = "watch-dropdown-on";
+                    trigger.title = "关注帖子与新回复通知";
+                    trigger.innerHTML = `<svg class="iconpark-icon" style="width:17px;height:17px"><use href="#nsx-bell"></use></svg><span class="nsx-watch-badge"></span>`;
+                    badgeEl = trigger.querySelector(".nsx-watch-badge");
+                    trigger.onclick = (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (!drawerState.open) {
+                            window.__nsxPanelCtrl?.filter?.close?.();
+                            window.__nsxPanelCtrl?.relation?.close?.();
+                            window.__nsxPanelCtrl?.history?.close?.();
+                        }
+                        drawerState.open ? closeDrawer() : openDrawer();
+                    };
+                    const gear = grp.querySelector("#nsx-settings-trigger");
+                    if (gear && gear.parentElement === grp) grp.insertBefore(trigger, gear);
+                    else grp.appendChild(trigger);
+                    updateTopBadge();
+                };
+
+                const updateTopBadge = () => {
+                    if (!badgeEl) return;
+                    const { count, unreadCount } = getWatchStats();
+                    if (unreadCount > 0) {
+                        badgeEl.textContent = unreadCount > 99 ? "99+" : String(unreadCount);
+                        badgeEl.classList.add("is-visible");
+                        if (trigger) trigger.title = `关注帖子 (${count} 帖 · ${unreadCount} 条新回复)`;
+                    } else {
+                        badgeEl.textContent = "";
+                        badgeEl.classList.remove("is-visible");
+                        if (trigger) trigger.title = count > 0 ? `关注帖子 (${count} 帖)` : "关注帖子与新回复通知";
+                    }
+                };
+
+                const updateDrawerStatusText = (customText = "") => {
+                    const sub = panel?.querySelector(".nsx-watch-sub");
+                    if (!sub) return;
+                    if (customText) {
+                        sub.textContent = customText;
+                        return;
+                    }
+                    const cfgNow = getCfg();
+                    const { count } = getWatchStats();
+                    const st = loadPollerState();
+                    if (st.backoffUntil && Date.now() < st.backoffUntil) {
+                        sub.textContent = `${count} 个关注 · 触发限流，稍后自动重试`;
+                    } else {
+                        sub.textContent = `${count} 个关注 · 每 ${cfgNow.pollIntervalSec >= 60 ? `${Math.round(cfgNow.pollIntervalSec / 60)} 分钟` : `${cfgNow.pollIntervalSec} 秒`}检查`;
+                    }
+                };
+
+                const renderDrawer = () => {
+                    if (!panel) return;
+                    const map = loadWatchMap();
+                    const allItems = Object.values(map);
+                    const unreadItems = allItems.filter((it) => (Number(it.unreadCount) || 0) > 0);
+                    const tabAll = panel.querySelector('[data-t="all"]');
+                    const tabUnread = panel.querySelector('[data-t="unread"]');
+                    if (tabAll) {
+                        tabAll.textContent = `全部关注 (${allItems.length})`;
+                        tabAll.classList.toggle("is-active", drawerState.tab === "all");
+                    }
+                    if (tabUnread) {
+                        tabUnread.textContent = `有新回复 (${unreadItems.length})`;
+                        tabUnread.classList.toggle("is-active", drawerState.tab === "unread");
+                    }
+                    updateDrawerStatusText(isCycleChecking ? "正在检查新回复..." : "");
+
+                    let list = drawerState.tab === "unread" ? unreadItems : allItems;
+                    if (drawerState.kw) {
+                        list = list.filter((it) =>
+                            (it.title || "").toLowerCase().includes(drawerState.kw)
+                            || (it.author || "").toLowerCase().includes(drawerState.kw)
+                            || (it.latestReply?.author || "").toLowerCase().includes(drawerState.kw)
+                        );
+                    }
+                    list.sort((a, b) => {
+                        const ua = (Number(a.unreadCount) || 0) > 0 ? 1 : 0;
+                        const ub = (Number(b.unreadCount) || 0) > 0 ? 1 : 0;
+                        if (ua !== ub) return ub - ua;
+                        const ta = Number(a.latestReply?.detectedAt) || Number(a.followedAt) || 0;
+                        const tb = Number(b.latestReply?.detectedAt) || Number(b.followedAt) || 0;
+                        return tb - ta;
+                    });
+
+                    const listEl = panel.querySelector(".nsx-watch-list");
+                    if (!list.length) {
+                        listEl.innerHTML = drawerState.tab === "unread"
+                            ? `<div class="nsx-watch-empty">当前没有未读新回复 ✨</div>`
+                            : `<div class="nsx-watch-empty">暂无关注的帖子<br>在帖子页点击「关注帖子」或列表页点击 🔔 即可追踪新回复</div>`;
+                        return;
+                    }
+
+                    listEl.innerHTML = list.map((it) => {
+                        const unread = Math.max(0, Number(it.unreadCount) || 0);
+                        const relUrl = buildPostTargetUrl(it, { toUnread: true });
+                        const avatarLetter = escHtml((it.author || it.title || "帖").charAt(0).toUpperCase());
+                        const avatarHtml = it.authorUid
+                            ? `<img src="/avatar/${escHtml(it.authorUid)}.png" onerror="this.style.display='none';this.nextElementSibling.style.display='inline'"><span style="display:none">${avatarLetter}</span>`
+                            : `<span>${avatarLetter}</span>`;
+
+                        let snippetText = "";
+                        if (it.status === "not_found") {
+                            snippetText = `⚠️ ${it.lastError || "帖子不可访问"}`;
+                        } else if (!it.initialized) {
+                            snippetText = "正在同步最新楼层基线...";
+                        } else if (it.latestReply?.author) {
+                            snippetText = `${it.latestReply.author} (#${it.latestReply.floor}楼): ${it.latestReply.snippet || ""}`;
+                        } else {
+                            snippetText = `暂无回复 · 当前追踪至 #${Number(it.latestFloor) || 0}楼`;
+                        }
+
+                        const footLeft = `#${Number(it.latestFloor) || 0}楼${it.lastCheckedAt ? ` · ${fmtRelTime(it.lastCheckedAt)}检查` : ""}`;
+                        return `
+                            <div class="nsx-watch-item${unread > 0 ? " has-unread" : ""}" data-pid="${escHtml(it.postId)}">
+                                <div class="nsx-watch-avatar" title="${escHtml(it.author ? `@${it.author}` : "")}">${avatarHtml}</div>
+                                <div class="nsx-watch-main">
+                                    <div class="nsx-watch-item-top">
+                                        <a class="nsx-watch-item-link" href="${escHtml(relUrl)}" data-a="open" data-pid="${escHtml(it.postId)}" title="${escHtml(it.title)}">${escHtml(it.title)}</a>
+                                        ${unread > 0 ? `<span class="nsx-watch-pill">+${unread}</span>` : ""}
+                                    </div>
+                                    <div class="nsx-watch-snippet" title="${escHtml(snippetText)}">${escHtml(snippetText)}</div>
+                                    <div class="nsx-watch-item-foot">
+                                        <span>${escHtml(footLeft)}</span>
+                                        <span class="nsx-watch-item-ops">
+                                            ${unread > 0 ? `<button type="button" class="nsx-watch-op-btn" data-a="read" data-pid="${escHtml(it.postId)}" title="标为已读">已读</button>` : ""}
+                                            <button type="button" class="nsx-watch-op-btn" data-a="check" data-pid="${escHtml(it.postId)}" title="立即检查此帖">刷新</button>
+                                            <button type="button" class="nsx-watch-op-btn is-danger" data-a="del" data-pid="${escHtml(it.postId)}" title="取消关注">取消</button>
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    }).join("");
+                };
+
+                const openDrawer = () => {
+                    if (!panel) {
+                        panel = document.createElement("div");
+                        panel.id = "nsx-watch-panel";
+                        panel.innerHTML = `
+                            <div class="nsx-watch-header">
+                                <div class="nsx-watch-title-box">
+                                    <div class="nsx-watch-title">关注帖子</div>
+                                    <div class="nsx-watch-sub"></div>
+                                </div>
+                                <div class="nsx-watch-head-actions">
+                                    <button type="button" class="nsx-watch-action" data-a="check-all" title="立即检查所有关注帖子">检查</button>
+                                    <button type="button" class="nsx-watch-action" data-a="read-all" title="全部标为已读">全读</button>
+                                    <button type="button" class="nsx-watch-action" data-a="clear" title="清空全部关注">清空</button>
+                                </div>
+                            </div>
+                            <div class="nsx-watch-search">🔍<input placeholder="搜索帖子标题或作者..." /></div>
+                            <div class="nsx-watch-tabs">
+                                <button type="button" class="nsx-watch-tab is-active" data-t="all">全部关注</button>
+                                <button type="button" class="nsx-watch-tab" data-t="unread">有新回复</button>
+                            </div>
+                            <div class="nsx-watch-list"></div>
+                        `;
+                        document.body.appendChild(panel);
+                        panel.querySelector("input").oninput = (e) => {
+                            drawerState.kw = e.target.value.trim().toLowerCase();
+                            renderDrawer();
+                        };
+                        panel.onclick = async (e) => {
+                            e.stopPropagation();
+                            const tabBtn = e.target.closest("[data-t]");
+                            if (tabBtn) {
+                                drawerState.tab = tabBtn.dataset.t;
+                                renderDrawer();
+                                return;
+                            }
+                            const actBtn = e.target.closest("[data-a]");
+                            if (!actBtn) return;
+                            const act = actBtn.dataset.a;
+                            const pid = actBtn.dataset.pid;
+                            if (act === "open") {
+                                if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
+                                e.preventDefault();
+                                const item = loadWatchMap()[pid];
+                                if (item) {
+                                    closeDrawer();
+                                    navigateToWatchedPost(item);
+                                }
+                                return;
+                            }
+                            if (act === "read") {
+                                markPostAsRead(pid);
+                                return;
+                            }
+                            if (act === "del") {
+                                unfollowPost(pid);
+                                ctx.ui.toast?.("已取消关注");
+                                return;
+                            }
+                            if (act === "check") {
+                                actBtn.textContent = "…";
+                                const res = await checkSinglePost(pid, { silent: false });
+                                if (res?.rateLimited) ctx.ui.warning?.("触发限流，请稍后再试");
+                                else if (res?.added > 0) ctx.ui.success?.(`发现 ${res.added} 条新回复`);
+                                else if (res?.ok) ctx.ui.toast?.("暂无新回复");
+                                else ctx.ui.warning?.("检查失败，请稍后重试");
+                                return;
+                            }
+                            if (act === "check-all") {
+                                const res = await runCheckCycle({ manual: true });
+                                if (res?.busy) return;
+                                if (res?.rateLimited) ctx.ui.warning?.("触发限流，已暂停并将在稍后重试");
+                                else if (res?.totalAdded > 0) ctx.ui.success?.(`共发现 ${res.totalAdded} 条新回复`);
+                                else ctx.ui.toast?.(res?.checked ? `已检查 ${res.checked} 帖，暂无新回复` : "暂无需要检查的关注帖子");
+                                return;
+                            }
+                            if (act === "read-all") {
+                                const changed = markAllAsRead();
+                                ctx.ui.toast?.(changed ? "已全部标为已读" : "当前没有未读回复");
+                                return;
+                            }
+                            if (act === "clear") {
+                                const doClear = () => {
+                                    saveWatchMap({}, true);
+                                    broadcastMsg("UPDATE", {});
+                                    refreshAllUI();
+                                    ctx.ui.toast?.("已清空关注列表");
+                                };
+                                if (ctx.ui.confirm) ctx.ui.confirm("确认清空", "确定要取消关注所有帖子吗？", doClear);
+                                else if (window.confirm("确定要取消关注所有帖子吗？")) doClear();
+                            }
+                        };
+                        document.addEventListener("click", (e) => {
+                            if (drawerState.open && !panel.contains(e.target) && !trigger?.contains(e.target)) closeDrawer();
+                        });
+                        document.addEventListener("keydown", (e) => {
+                            if (drawerState.open && e.key === "Escape") closeDrawer();
+                        });
+                    }
+                    const r = trigger?.getBoundingClientRect?.() || { bottom: 52 };
+                    panel.style.top = `${r.bottom + 8}px`;
+                    panel.style.height = `${Math.max(260, innerHeight - r.bottom - 16)}px`;
+                    renderDrawer();
+                    panel.classList.add("show");
+                    drawerState.open = true;
+                };
+
+                const closeDrawer = () => {
+                    panel?.classList.remove("show");
+                    drawerState.open = false;
+                };
+
+                window.__nsxPanelCtrl ||= {};
+                window.__nsxPanelCtrl.watch = { close: closeDrawer, isOpen: () => drawerState.open };
+
+                // ===== 帖子详情页关注操作栏 =====
+                const renderPostWatchBar = () => {
+                    const route = getCurrentPostRoute();
+                    if (!route) return;
+                    const existing = document.getElementById("nsx-post-watch-bar");
+                    if (!getCfg().enabled) {
+                        existing?.remove();
+                        return;
+                    }
+
+                    let bar = existing;
+                    if (!bar) {
+                        const titleEl = $(".nsk-post h1, .post-content-title, h1");
+                        const titleHost = titleEl?.closest?.(".post-title") || titleEl;
+                        const fallbackHost = $(".nsk-post .nsk-content-meta-info") || $(".nsk-post");
+                        if (!titleHost && !fallbackHost) return;
+                        bar = document.createElement("div");
+                        bar.id = "nsx-post-watch-bar";
+                        bar.className = "nsx-post-watch-bar";
+                        if (titleHost) titleHost.after(bar);
+                        else fallbackHost.before(bar);
+                    }
+
+                    const item = loadWatchMap()[route.postId] || null;
+                    const unread = Math.max(0, Number(item?.unreadCount) || 0);
+                    const isWatched = !!item;
+
+                    let metaText = "";
+                    if (isWatched) {
+                        if (item.status === "not_found") metaText = "⚠️ 帖子不可访问";
+                        else if (!item.initialized) metaText = "正在同步最新楼层...";
+                        else metaText = `追踪至 #${Number(item.latestFloor) || 0}楼${item.lastCheckedAt ? ` · ${fmtRelTime(item.lastCheckedAt)}检查` : ""}`;
+                    }
+
+                    bar.innerHTML = `
+                        <button type="button" class="nsx-watch-toggle-btn${isWatched ? " is-watched" : ""}" data-act="toggle" title="${isWatched ? "点击取消关注此帖" : "关注此帖，有新回复时通知我"}">
+                            <span>${isWatched ? "🔔 已关注" : "🔔 关注帖子"}</span>
+                        </button>
+                        ${isWatched && unread > 0 ? `<button type="button" class="nsx-watch-unread-jump" data-act="jump" title="直达新回复楼层">⚡ +${unread} 新回复 · 查看</button>` : ""}
+                        ${isWatched ? `<span class="nsx-watch-meta">${escHtml(metaText)}</span>` : ""}
+                        ${isWatched ? `<button type="button" class="nsx-watch-mini-btn" data-act="check" title="立即检查新回复">🔄 检查</button>` : ""}
+                        ${isWatched ? `<button type="button" class="nsx-watch-mini-btn" data-act="list" title="打开关注列表">📋 关注列表</button>` : ""}
+                    `;
+
+                    bar.onclick = async (e) => {
+                        const btn = e.target.closest("[data-act]");
+                        if (!btn) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const act = btn.dataset.act;
+                        if (act === "toggle") {
+                            if (loadWatchMap()[route.postId]) {
+                                unfollowPost(route.postId);
+                                ctx.ui.toast?.("已取消关注该帖子");
+                            } else {
+                                const parsed = parsePostDocument(document, route.postId, route.currentPage);
+                                const ok = await followPost({
+                                    postId: route.postId,
+                                    title: parsed.title,
+                                    author: parsed.opName,
+                                    authorUid: parsed.opUid,
+                                    fromCurrentPage: true
+                                });
+                                if (ok) ctx.ui.success?.("已关注帖子，有新回复时将自动通知");
+                            }
+                        } else if (act === "jump") {
+                            const cur = loadWatchMap()[route.postId];
+                            if (cur) navigateToWatchedPost(cur, { forceSameTab: true });
+                        } else if (act === "check") {
+                            btn.disabled = true;
+                            btn.textContent = "⏳ 检查中";
+                            const res = await checkSinglePost(route.postId, { silent: false });
+                            if (res?.rateLimited) ctx.ui.warning?.("触发限流，请稍后再试");
+                            else if (res?.added > 0) ctx.ui.success?.(`发现 ${res.added} 条新回复`);
+                            else if (res?.ok) ctx.ui.toast?.("暂无新回复");
+                            else ctx.ui.warning?.("检查失败，请稍后重试");
+                            renderPostWatchBar();
+                        } else if (act === "list") {
+                            openDrawer();
+                        }
+                    };
+                };
+
+                // ===== 列表页快捷关注按钮 =====
+                const extractListItemMeta = (itemEl) => {
+                    const link = itemEl.querySelector('.post-title > a[href*="/post-"], a[href*="/post-"]');
+                    const href = link?.getAttribute("href") || "";
+                    const m = href.match(/\/post-(\d+)/);
+                    if (!m) return null;
+                    const authorEl = itemEl.querySelector(".info-author, .post-author");
+                    const authorLink = (authorEl?.tagName === "A" ? authorEl : authorEl?.querySelector('a[href*="/space/"]'))
+                        || itemEl.querySelector(':scope > a[href*="/space/"], .avatar-wrapper[href*="/space/"], a[href*="/space/"]');
+                    let authorUid = authorLink?.getAttribute("href")?.match(/\/space\/(\d+)/)?.[1] || "";
+                    if (!authorUid) {
+                        const img = itemEl.querySelector('img.avatar-normal, img[src*="/avatar/"]');
+                        authorUid = img?.getAttribute("src")?.match(/\/avatar\/(\d+)\b/)?.[1] || "";
+                    }
+                    const author = (authorEl?.textContent || itemEl.querySelector("img.avatar-normal")?.getAttribute("alt") || "").trim();
+                    return {
+                        postId: m[1],
+                        title: (link?.textContent || "").trim(),
+                        author,
+                        authorUid,
+                        titleContainer: itemEl.querySelector(".post-title")
+                    };
+                };
+
+                const renderListButtons = (items = $$(".post-list-item")) => {
+                    const cfgNow = getCfg();
+                    if (!cfgNow.enabled || !cfgNow.showListBtn) {
+                        $$(".nsx-list-watch-wrap").forEach((n) => n.remove());
+                        return;
+                    }
+                    const map = loadWatchMap();
+                    items.forEach((itemEl) => {
+                        const meta = extractListItemMeta(itemEl);
+                        if (!meta || !meta.titleContainer) return;
+                        const entry = map[meta.postId] || null;
+                        const unread = Math.max(0, Number(entry?.unreadCount) || 0);
+
+                        let wrap = meta.titleContainer.querySelector(".nsx-list-watch-wrap");
+                        if (!wrap) {
+                            wrap = document.createElement("span");
+                            wrap.className = "nsx-list-watch-wrap";
+                            meta.titleContainer.appendChild(wrap);
+                        }
+                        const stateSig = `${entry ? 1 : 0}:${unread}`;
+                        if (wrap.dataset.sig === stateSig) return;
+                        wrap.dataset.sig = stateSig;
+
+                        wrap.innerHTML = `
+                            <button type="button" class="nsx-list-watch-btn${entry ? " is-watched" : ""}" title="${entry ? "已关注（点击取消关注）" : "关注此帖，有新回复时通知"}">${entry ? "🔔 已关注" : "🔔"}</button>
+                            ${entry && unread > 0 ? `<button type="button" class="nsx-list-watch-unread" title="有 ${unread} 条新回复，点击直达">+${unread}</button>` : ""}
+                        `;
+                        wrap.querySelector(".nsx-list-watch-btn").onclick = async (e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            if (loadWatchMap()[meta.postId]) {
+                                unfollowPost(meta.postId);
+                                ctx.ui.toast?.("已取消关注");
+                            } else {
+                                const ok = await followPost({
+                                    postId: meta.postId,
+                                    title: meta.title,
+                                    author: meta.author,
+                                    authorUid: meta.authorUid,
+                                    fromCurrentPage: false
+                                });
+                                if (ok) ctx.ui.success?.("已关注帖子，有新回复时将自动通知");
+                            }
+                        };
+                        const unreadBtn = wrap.querySelector(".nsx-list-watch-unread");
+                        if (unreadBtn) {
+                            unreadBtn.onclick = (e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                const cur = loadWatchMap()[meta.postId];
+                                if (cur) navigateToWatchedPost(cur);
+                            };
+                        }
+                    });
+                };
+
+                // ===== 帖子页访问同步（自动标为已读 + 楼层高亮） =====
+                const syncCurrentPostFromDOM = ({ isInitialLoad = false } = {}) => {
+                    const route = getCurrentPostRoute();
+                    if (!route || !getCfg().enabled) return;
+                    const map = loadWatchMap();
+                    const item = map[route.postId];
+                    if (!item) return;
+
+                    const parsed = parsePostDocument(document, route.postId, route.currentPage);
+                    const lastCmt = parsed.comments[parsed.comments.length - 1] || null;
+                    const visibleMaxFloor = lastCmt ? lastCmt.floor : 0;
+                    let changed = false;
+
+                    if (parsed.title && parsed.title !== item.title) { item.title = parsed.title; changed = true; }
+                    if (parsed.opName && !item.author) { item.author = parsed.opName; changed = true; }
+                    if (parsed.opUid && !item.authorUid) { item.authorUid = parsed.opUid; changed = true; }
+                    if (parsed.maxPage > (Number(item.lastPage) || 1)) { item.lastPage = parsed.maxPage; changed = true; }
+
+                    const reachedEndPage = route.currentPage >= parsed.maxPage;
+                    const sawLatest = visibleMaxFloor >= (Number(item.latestFloor) || 0) && (visibleMaxFloor > 0 || reachedEndPage);
+
+                    if (visibleMaxFloor > (Number(item.latestFloor) || 0)) {
+                        item.latestFloor = visibleMaxFloor;
+                        item.lastNotifiedFloor = Math.max(Number(item.lastNotifiedFloor) || 0, visibleMaxFloor);
+                        if (lastCmt) item.latestReply = { ...lastCmt, detectedAt: Date.now() };
+                        changed = true;
+                    }
+
+                    if (reachedEndPage && !item.initialized) {
+                        item.initialized = true;
+                        item.lastSeenFloor = Math.max(Number(item.lastSeenFloor) || 0, item.latestFloor);
+                        item.lastNotifiedFloor = Math.max(Number(item.lastNotifiedFloor) || 0, item.latestFloor);
+                        item.unreadCount = 0;
+                        item.firstUnreadFloor = 0;
+                        item.firstUnreadPage = parsed.maxPage;
+                        changed = true;
+                    } else if (getCfg().autoMarkRead && (sawLatest || (isInitialLoad && reachedEndPage))) {
+                        if ((Number(item.unreadCount) || 0) > 0 || (Number(item.lastSeenFloor) || 0) < (Number(item.latestFloor) || 0)) {
+                            item.lastSeenFloor = Math.max(Number(item.lastSeenFloor) || 0, Number(item.latestFloor) || 0);
+                            item.unreadCount = 0;
+                            item.firstUnreadFloor = 0;
+                            item.firstUnreadPage = parsed.maxPage;
+                            changed = true;
+                        }
+                    }
+
+                    if (changed) {
+                        saveWatchMap(map, false);
+                        broadcastMsg("UPDATE", { postId: route.postId });
+                    }
+                    renderPostWatchBar();
+                    updateTopBadge();
+                    if (drawerState.open) renderDrawer();
+                };
+
+                const highlightHashFloorIfNeeded = () => {
+                    const route = getCurrentPostRoute();
+                    if (!route) return;
+                    const m = String(location.hash || "").match(/^#(\d+)$/);
+                    if (!m) return;
+                    const floor = Number(m[1]) || 0;
+                    if (floor < 1) return;
+                    const targetEl = findFloorElement(floor);
+                    if (!targetEl) return;
+                    if (!document.getElementById(String(floor))) {
+                        setTimeout(() => targetEl.scrollIntoView({ behavior: "smooth", block: "center" }), 120);
+                    }
+                    flashFloorElement(targetEl);
+                };
+
+                const refreshAllUI = () => {
+                    ensureTopBarTrigger();
+                    updateTopBadge();
+                    if (drawerState.open) renderDrawer();
+                    if (ctx.isPost) renderPostWatchBar();
+                    if (ctx.isList || $(".post-list-item")) renderListButtons();
+                };
+
+                // ===== 跨标签页事件监听 =====
+                if (bc) {
+                    bc.onmessage = (e) => {
+                        const msg = e?.data;
+                        if (!msg || msg.sender === TAB_ID) return;
+                        if (msg.type === "UPDATE") {
+                            refreshAllUI();
+                        } else if (msg.type === "NOTIFY_INPAGE" && msg.payload) {
+                            refreshAllUI();
+                            showInPageToast(msg.payload);
+                        }
+                    };
+                }
+
+                addEventListener("storage", (e) => {
+                    if (e.key === WATCH_KEY) refreshAllUI();
+                });
+
+                document.addEventListener("visibilitychange", () => {
+                    if (document.visibilityState === "visible") {
+                        refreshAllUI();
+                        pollerTick();
+                    }
+                });
+
+                // ===== 初始化与监听 =====
+                const bootstrap = () => {
+                    if (!getCfg().enabled) {
+                        stopPoller();
+                        closeDrawer();
+                        refreshAllUI();
+                        return;
+                    }
+                    ensureTopBarTrigger();
+                    setTimeout(ensureTopBarTrigger, 600);
+                    if (ctx.isPost) {
+                        syncCurrentPostFromDOM({ isInitialLoad: true });
+                        renderPostWatchBar();
+                        highlightHashFloorIfNeeded();
+                    }
+                    if (ctx.isList || $(".post-list-item")) {
+                        renderListButtons();
+                    }
+                    startPoller();
+                };
+
+                bootstrap();
+
+                if (ctx.isPost) {
+                    ctx.watch("ul.comments .content-item", () => syncCurrentPostFromDOM({ isInitialLoad: false }), { debounce: 300 });
+                }
+                ctx.watch(".post-list-item", (els) => renderListButtons(els), { debounce: 150 });
+
+                window.__nsxRuntime ||= {};
+                window.__nsxRuntime.refreshPostWatch = () => {
+                    if (getCfg().enabled) {
+                        bootstrap();
+                    } else {
+                        stopPoller();
+                        closeDrawer();
+                        document.getElementById("nsx-post-watch-bar")?.remove();
+                        $$(".nsx-list-watch-wrap").forEach((n) => n.remove());
+                        trigger?.remove();
+                        trigger = null;
+                        badgeEl = null;
+                    }
+                };
+                window.__nsxRuntime.checkWatchedPostsNow = (opts = { manual: true }) => runCheckCycle(opts);
+                window.__nsxRuntime.getWatchedPostStats = getWatchStats;
+            }
+        };
+        define(postWatch);
 
         boot(ctx);
     }

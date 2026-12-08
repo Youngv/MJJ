@@ -83,7 +83,8 @@
       chrome.runtime.sendMessage({
         type: "NSX_NOTIFICATION",
         title: payload.title,
-        text: payload.text
+        text: payload.text,
+        url: payload.url || ""
       });
       return;
     }

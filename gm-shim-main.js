@@ -369,11 +369,13 @@
 
   function GM_notification(detailsOrText, title) {
     if (typeof detailsOrText === "string") {
-      sendToBridge("GM_NOTIFICATION", { title: title || "MJJ", text: detailsOrText });
+      sendToBridge("GM_NOTIFICATION", { title: title || "MJJ", text: detailsOrText, url: "" });
     } else if (detailsOrText && typeof detailsOrText === "object") {
+      const targetUrl = detailsOrText.clickUrl || detailsOrText.url || "";
       sendToBridge("GM_NOTIFICATION", {
         title: detailsOrText.title || "MJJ",
-        text: detailsOrText.text || ""
+        text: detailsOrText.text || "",
+        url: typeof targetUrl === "string" ? targetUrl : ""
       });
       if (typeof detailsOrText.ondone === "function") {
         setTimeout(() => detailsOrText.ondone(), 100);
