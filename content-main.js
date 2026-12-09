@@ -19437,6 +19437,12 @@ ${escapeDataForPrompt(payload)}
                     }
                 });
 
+                // ===== 内联 SVG 图标 =====
+                const ICON_BELL = `<svg class="nsx-watch-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`;
+                const ICON_BELL_ACTIVE = `<svg class="nsx-watch-svg" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0" fill="none"/></svg>`;
+                const ICON_REFRESH = `<svg class="nsx-watch-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>`;
+                const ICON_LIST = `<svg class="nsx-watch-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>`;
+
                 // ===== 样式注入 =====
                 addStyle("nsx-post-watch-style", `
                     #nsx-icon-group > .watch-dropdown-on { position: relative !important; }
@@ -19452,61 +19458,114 @@ ${escapeDataForPrompt(payload)}
                     .nsx-watch-badge.is-visible { display: inline-block; }
                     .dark-layout .nsx-watch-badge { box-shadow: 0 0 0 1.5px #1e1e1e; }
 
+                    #nsx-watch-panel {
+                        position: fixed !important; right: 12px !important; top: 60px;
+                        width: min(380px, 94vw) !important;
+                        max-height: calc(100vh - 76px) !important;
+                        background: var(--mjj-bg-card, #ffffff) !important;
+                        color: var(--mjj-text, #0f172a) !important;
+                        border: 1px solid var(--mjj-border, #e2e8f0) !important;
+                        border-radius: 14px !important;
+                        box-shadow: var(--mjj-shadow, 0 16px 36px rgba(15, 23, 42, 0.18)) !important;
+                        z-index: 100020 !important;
+                        display: none !important; flex-direction: column !important; overflow: hidden !important;
+                    }
+                    #nsx-watch-panel.show { display: flex !important; }
+                    .dark-layout #nsx-watch-panel {
+                        background: var(--mjj-bg-card, #1e293b) !important;
+                        color: var(--mjj-text, #f1f5f9) !important;
+                        border-color: var(--mjj-border, #334155) !important;
+                    }
+
+                    .nsx-watch-svg { width: 12px; height: 12px; flex-shrink: 0; display: block; }
+                    @keyframes nsxWatchSpin { to { transform: rotate(360deg); } }
+                    .nsx-watch-seg.is-spinning .nsx-watch-svg { animation: nsxWatchSpin 0.75s linear infinite; }
+
                     .nsx-post-watch-bar {
-                        display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
-                        margin: 8px 0 10px; font-size: 12px; line-height: 1.4;
+                        display: inline-flex; align-items: center; vertical-align: middle;
+                        margin: 0 4px 0 0; line-height: 1; flex-shrink: 0;
                     }
-                    .nsx-watch-toggle-btn {
-                        display: inline-flex; align-items: center; gap: 5px;
-                        padding: 4px 11px; border-radius: 999px;
-                        border: 1px solid rgba(148, 163, 184, 0.45);
+                    .nsx-post-watch-bar.is-fallback-block {
+                        display: flex; margin: 6px 0 8px;
+                    }
+                    .nsx-watch-group {
+                        display: inline-flex; align-items: stretch; height: 22px; box-sizing: border-box;
+                        border-radius: 5px; overflow: hidden;
+                        border: 1px solid rgba(100, 116, 139, 0.42);
+                        background: rgba(100, 116, 139, 0.06);
+                        transition: border-color 0.16s ease, background-color 0.16s ease;
+                    }
+                    .nsx-watch-group:hover {
+                        border-color: #2563eb;
+                    }
+                    .nsx-watch-group.is-watched {
+                        border-color: rgba(37, 99, 235, 0.52);
+                        background: rgba(37, 99, 235, 0.09);
+                    }
+                    .dark-layout .nsx-watch-group {
+                        border-color: rgba(148, 163, 184, 0.35);
                         background: rgba(148, 163, 184, 0.08);
-                        color: inherit; font-size: 12px; font-weight: 600;
-                        cursor: pointer; transition: all 0.16s ease; user-select: none;
                     }
-                    .nsx-watch-toggle-btn:hover {
-                        border-color: #10b981; color: #059669; background: rgba(16, 185, 129, 0.1);
+                    .dark-layout .nsx-watch-group.is-watched {
+                        border-color: rgba(96, 165, 250, 0.5);
+                        background: rgba(59, 130, 246, 0.14);
                     }
-                    .nsx-watch-toggle-btn.is-watched {
-                        border-color: rgba(16, 185, 129, 0.55);
-                        background: rgba(16, 185, 129, 0.14);
-                        color: #059669;
+                    .nsx-watch-seg {
+                        display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+                        box-sizing: border-box !important; min-width: 0 !important; min-height: 0 !important;
+                        height: 100%; padding: 0 7px; margin: 0; border: 0; background: transparent;
+                        color: #475569; font-size: 10.5px; font-weight: 600; line-height: 1;
+                        cursor: pointer; user-select: none; white-space: nowrap; outline: none;
+                        transition: background-color 0.15s ease, color 0.15s ease;
                     }
-                    .nsx-watch-toggle-btn.is-watched:hover {
-                        border-color: rgba(239, 68, 68, 0.55);
-                        background: rgba(239, 68, 68, 0.1);
-                        color: #ef4444;
+                    .nsx-watch-seg + .nsx-watch-seg {
+                        border-left: 1px solid rgba(37, 99, 235, 0.22);
                     }
-                    .dark-layout .nsx-watch-toggle-btn.is-watched { color: #34d399; }
-                    .dark-layout .nsx-watch-toggle-btn.is-watched:hover { color: #f87171; }
-                    .nsx-watch-unread-jump {
-                        display: inline-flex; align-items: center; gap: 4px;
-                        padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(239, 68, 68, 0.4);
+                    .dark-layout .nsx-watch-seg { color: #cbd5e1; }
+                    .dark-layout .nsx-watch-seg + .nsx-watch-seg {
+                        border-left-color: rgba(96, 165, 250, 0.25);
+                    }
+                    .nsx-watch-seg:hover {
+                        background: rgba(37, 99, 235, 0.12); color: #2563eb;
+                    }
+                    .dark-layout .nsx-watch-seg:hover {
+                        background: rgba(96, 165, 250, 0.16); color: #60a5fa;
+                    }
+                    .nsx-watch-group.is-watched .nsx-watch-seg-main {
+                        color: #2563eb;
+                    }
+                    .dark-layout .nsx-watch-group.is-watched .nsx-watch-seg-main {
+                        color: #60a5fa;
+                    }
+                    .nsx-watch-group.is-watched .nsx-watch-seg-main:hover {
                         background: rgba(239, 68, 68, 0.12); color: #dc2626;
-                        font-size: 12px; font-weight: 700; cursor: pointer; transition: all 0.15s ease;
                     }
-                    .nsx-watch-unread-jump:hover { background: rgba(239, 68, 68, 0.2); }
-                    .dark-layout .nsx-watch-unread-jump { color: #fca5a5; }
-                    .nsx-watch-meta { color: #64748b; font-size: 11.5px; }
-                    .dark-layout .nsx-watch-meta { color: #94a3b8; }
-                    .nsx-watch-mini-btn {
-                        border: 1px solid rgba(148, 163, 184, 0.35); background: transparent;
-                        color: #64748b; border-radius: 6px; padding: 2px 7px; font-size: 11.5px;
-                        cursor: pointer; transition: all 0.15s ease;
+                    .dark-layout .nsx-watch-group.is-watched .nsx-watch-seg-main:hover {
+                        background: rgba(248, 113, 113, 0.16); color: #f87171;
                     }
-                    .nsx-watch-mini-btn:hover { border-color: #10b981; color: #10b981; }
-                    .dark-layout .nsx-watch-mini-btn { color: #94a3b8; }
+                    .nsx-watch-seg-icon { padding: 0 5px; }
+                    .nsx-watch-seg-unread {
+                        background: #ef4444; color: #ffffff !important; font-weight: 700; padding: 0 6px;
+                    }
+                    .nsx-watch-seg-unread:hover { background: #dc2626 !important; color: #ffffff !important; }
+                    .nsx-watch-seg-dot {
+                        width: 5px; height: 5px; border-radius: 50%; background: #ef4444;
+                        display: inline-block; margin-left: -1px;
+                    }
+                    .nsx-mobile .nsx-watch-group { height: 18px; }
+                    .nsx-mobile .nsx-watch-seg { padding: 0 4px; font-size: 10px; gap: 2px; }
+                    .nsx-mobile .nsx-watch-seg-label { display: none; }
 
                     .nsx-list-watch-wrap {
                         display: inline-flex; align-items: center; gap: 4px;
                         margin-left: 6px; vertical-align: middle;
                     }
                     .nsx-list-watch-btn {
-                        display: inline-flex; align-items: center; gap: 2px;
-                        padding: 1px 6px; border-radius: 999px;
+                        display: inline-flex; align-items: center; gap: 3px;
+                        height: 19px; padding: 0 6px; border-radius: 5px;
                         border: 1px solid rgba(148, 163, 184, 0.35);
                         background: transparent; color: #94a3b8;
-                        font-size: 11px; line-height: 1.45; font-weight: 500;
+                        font-size: 10.5px; line-height: 1; font-weight: 600;
                         cursor: pointer; opacity: 0.45; transition: all 0.15s ease;
                         vertical-align: middle;
                     }
@@ -19514,19 +19573,19 @@ ${escapeDataForPrompt(payload)}
                     .nsx-list-watch-btn:focus-visible,
                     .nsx-list-watch-btn.is-watched { opacity: 1; }
                     .nsx-list-watch-btn:hover {
-                        border-color: #10b981; color: #059669; background: rgba(16, 185, 129, 0.1);
+                        border-color: #2563eb; color: #2563eb; background: rgba(37, 99, 235, 0.08);
                     }
                     .nsx-list-watch-btn.is-watched {
-                        border-color: rgba(16, 185, 129, 0.45);
-                        background: rgba(16, 185, 129, 0.12);
-                        color: #059669; font-weight: 600;
+                        border-color: rgba(37, 99, 235, 0.48);
+                        background: rgba(37, 99, 235, 0.1);
+                        color: #2563eb;
                     }
-                    .dark-layout .nsx-list-watch-btn.is-watched { color: #34d399; }
+                    .dark-layout .nsx-list-watch-btn.is-watched { color: #60a5fa; border-color: rgba(96, 165, 250, 0.48); background: rgba(59, 130, 246, 0.14); }
                     .nsx-list-watch-unread {
-                        display: inline-flex; align-items: center;
-                        padding: 1px 6px; border-radius: 999px;
+                        display: inline-flex; align-items: center; height: 19px;
+                        padding: 0 6px; border-radius: 5px;
                         background: #ef4444; color: #fff;
-                        font-size: 10.5px; font-weight: 700; line-height: 1.4;
+                        font-size: 10.5px; font-weight: 700; line-height: 1;
                         cursor: pointer; border: 0;
                     }
                     .nsx-list-watch-unread:hover { background: #dc2626; }
@@ -19904,16 +19963,30 @@ ${escapeDataForPrompt(payload)}
                             }
                         };
                         document.addEventListener("click", (e) => {
-                            if (drawerState.open && !panel.contains(e.target) && !trigger?.contains(e.target)) closeDrawer();
+                            if (!drawerState.open) return;
+                            const target = e.target instanceof Element ? e.target : e.target?.parentElement;
+                            if (panel?.contains(target)) return;
+                            if (trigger?.contains(target)) return;
+                            if (target?.closest?.('#nsx-post-watch-bar [data-act="list"], .watch-dropdown-on')) return;
+                            closeDrawer();
                         });
                         document.addEventListener("keydown", (e) => {
                             if (drawerState.open && e.key === "Escape") closeDrawer();
                         });
                     }
-                    const r = trigger?.getBoundingClientRect?.() || { bottom: 52 };
-                    panel.style.top = `${r.bottom + 8}px`;
-                    panel.style.height = `${Math.max(260, innerHeight - r.bottom - 16)}px`;
-                    renderDrawer();
+                    if (!panel.isConnected) document.body.appendChild(panel);
+                    window.__nsxPanelCtrl?.filter?.close?.();
+                    window.__nsxPanelCtrl?.relation?.close?.();
+                    window.__nsxPanelCtrl?.history?.close?.();
+                    const r = trigger?.isConnected ? trigger.getBoundingClientRect() : null;
+                    const topPx = (r && r.height > 0 && r.bottom >= 24 && r.bottom <= 140)
+                        ? Math.round(r.bottom + 8)
+                        : 60;
+                    panel.style.top = `${topPx}px`;
+                    panel.style.right = "12px";
+                    panel.style.left = "auto";
+                    panel.style.height = `${Math.min(680, Math.max(280, window.innerHeight - topPx - 16))}px`;
+                    try { renderDrawer(); } catch (err) { env.error("postWatch renderDrawer error", err); }
                     panel.classList.add("show");
                     drawerState.open = true;
                 };
@@ -19926,7 +19999,45 @@ ${escapeDataForPrompt(payload)}
                 window.__nsxPanelCtrl ||= {};
                 window.__nsxPanelCtrl.watch = { close: closeDrawer, isOpen: () => drawerState.open };
 
-                // ===== 帖子详情页关注操作栏 =====
+                // ===== 帖子详情页关注操作栏（对齐楼主 meta 右侧操作区） =====
+                const mountPostWatchBar = (bar) => {
+                    const opMeta = $(".nsk-post .nsk-content-meta-info");
+                    if (opMeta) {
+                        bar.classList.remove("is-fallback-block");
+                        const floorWrapper = opMeta.querySelector(".floor-link-wrapper");
+                        if (floorWrapper) {
+                            const relWrap = floorWrapper.querySelector(".nsx-relation-btn-wrap");
+                            if (relWrap) {
+                                if (bar.parentElement !== floorWrapper || bar.nextElementSibling !== relWrap) {
+                                    relWrap.before(bar);
+                                }
+                            } else if (bar.parentElement !== floorWrapper || floorWrapper.firstElementChild !== bar) {
+                                floorWrapper.prepend(bar);
+                            }
+                            return true;
+                        }
+                        const anchor = opMeta.querySelector(".nsx-relation-btn-wrap")
+                            || opMeta.querySelector(".floor-link")
+                            || opMeta.querySelector(".post-info, .comment-info");
+                        if (anchor) {
+                            if (bar.parentElement !== anchor.parentElement || bar.nextElementSibling !== anchor) {
+                                anchor.before(bar);
+                            }
+                            return true;
+                        }
+                        if (bar.parentElement !== opMeta) opMeta.appendChild(bar);
+                        return true;
+                    }
+                    const titleEl = $(".nsk-post h1, .post-content-title, h1");
+                    const titleHost = titleEl?.closest?.(".post-title") || titleEl;
+                    if (titleHost) {
+                        bar.classList.add("is-fallback-block");
+                        if (bar.previousElementSibling !== titleHost) titleHost.after(bar);
+                        return true;
+                    }
+                    return false;
+                };
+
                 const renderPostWatchBar = () => {
                     const route = getCurrentPostRoute();
                     if (!route) return;
@@ -19938,75 +20049,84 @@ ${escapeDataForPrompt(payload)}
 
                     let bar = existing;
                     if (!bar) {
-                        const titleEl = $(".nsk-post h1, .post-content-title, h1");
-                        const titleHost = titleEl?.closest?.(".post-title") || titleEl;
-                        const fallbackHost = $(".nsk-post .nsk-content-meta-info") || $(".nsk-post");
-                        if (!titleHost && !fallbackHost) return;
-                        bar = document.createElement("div");
+                        bar = document.createElement("span");
                         bar.id = "nsx-post-watch-bar";
                         bar.className = "nsx-post-watch-bar";
-                        if (titleHost) titleHost.after(bar);
-                        else fallbackHost.before(bar);
+                    }
+                    if (!mountPostWatchBar(bar)) return;
+
+                    if (!bar.dataset.bound) {
+                        bar.dataset.bound = "1";
+                        bar.addEventListener("click", async (e) => {
+                            const target = e.target instanceof Element ? e.target : e.target?.parentElement;
+                            const btn = target?.closest?.("[data-act]");
+                            if (!btn) return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            const curRoute = getCurrentPostRoute();
+                            if (!curRoute) return;
+                            const act = btn.dataset.act;
+                            if (act === "toggle") {
+                                if (loadWatchMap()[curRoute.postId]) {
+                                    unfollowPost(curRoute.postId);
+                                    ctx.ui.toast?.("已取消关注该帖子");
+                                } else {
+                                    const parsed = parsePostDocument(document, curRoute.postId, curRoute.currentPage);
+                                    const ok = await followPost({
+                                        postId: curRoute.postId,
+                                        title: parsed.title,
+                                        author: parsed.opName,
+                                        authorUid: parsed.opUid,
+                                        fromCurrentPage: true
+                                    });
+                                    if (ok) ctx.ui.success?.("已关注帖子，有新回复时将自动通知");
+                                }
+                            } else if (act === "jump") {
+                                const cur = loadWatchMap()[curRoute.postId];
+                                if (cur) navigateToWatchedPost(cur, { forceSameTab: true });
+                            } else if (act === "check") {
+                                btn.disabled = true;
+                                btn.classList.add("is-spinning");
+                                const res = await checkSinglePost(curRoute.postId, { silent: false });
+                                if (res?.rateLimited) ctx.ui.warning?.("触发限流，请稍后再试");
+                                else if (res?.added > 0) ctx.ui.success?.(`发现 ${res.added} 条新回复`);
+                                else if (res?.ok) ctx.ui.toast?.("暂无新回复");
+                                else ctx.ui.warning?.("检查失败，请稍后重试");
+                                renderPostWatchBar();
+                            } else if (act === "list") {
+                                drawerState.open ? closeDrawer() : openDrawer();
+                            }
+                        });
                     }
 
                     const item = loadWatchMap()[route.postId] || null;
                     const unread = Math.max(0, Number(item?.unreadCount) || 0);
                     const isWatched = !!item;
+                    const { unreadCount: totalUnread } = getWatchStats();
 
-                    let metaText = "";
+                    let statusTip = "";
                     if (isWatched) {
-                        if (item.status === "not_found") metaText = "⚠️ 帖子不可访问";
-                        else if (!item.initialized) metaText = "正在同步最新楼层...";
-                        else metaText = `追踪至 #${Number(item.latestFloor) || 0}楼${item.lastCheckedAt ? ` · ${fmtRelTime(item.lastCheckedAt)}检查` : ""}`;
+                        if (item.status === "not_found") statusTip = "帖子不可访问";
+                        else if (!item.initialized) statusTip = "正在同步最新楼层";
+                        else statusTip = `追踪至 #${Number(item.latestFloor) || 0}楼${item.lastCheckedAt ? ` · ${fmtRelTime(item.lastCheckedAt)}检查` : ""}`;
                     }
 
-                    bar.innerHTML = `
-                        <button type="button" class="nsx-watch-toggle-btn${isWatched ? " is-watched" : ""}" data-act="toggle" title="${isWatched ? "点击取消关注此帖" : "关注此帖，有新回复时通知我"}">
-                            <span>${isWatched ? "🔔 已关注" : "🔔 关注帖子"}</span>
-                        </button>
-                        ${isWatched && unread > 0 ? `<button type="button" class="nsx-watch-unread-jump" data-act="jump" title="直达新回复楼层">⚡ +${unread} 新回复 · 查看</button>` : ""}
-                        ${isWatched ? `<span class="nsx-watch-meta">${escHtml(metaText)}</span>` : ""}
-                        ${isWatched ? `<button type="button" class="nsx-watch-mini-btn" data-act="check" title="立即检查新回复">🔄 检查</button>` : ""}
-                        ${isWatched ? `<button type="button" class="nsx-watch-mini-btn" data-act="list" title="打开关注列表">📋 关注列表</button>` : ""}
-                    `;
+                    const toggleTitle = isWatched
+                        ? `已关注（${statusTip}）· 点击取消关注`
+                        : "关注此帖，有新回复时自动通知";
+                    const checkTitle = `立即检查新回复（${statusTip}）`;
+                    const listTitle = totalUnread > 0 ? `打开关注列表（共 ${totalUnread} 条未读）` : "打开关注列表";
 
-                    bar.onclick = async (e) => {
-                        const btn = e.target.closest("[data-act]");
-                        if (!btn) return;
-                        e.preventDefault();
-                        e.stopPropagation();
-                        const act = btn.dataset.act;
-                        if (act === "toggle") {
-                            if (loadWatchMap()[route.postId]) {
-                                unfollowPost(route.postId);
-                                ctx.ui.toast?.("已取消关注该帖子");
-                            } else {
-                                const parsed = parsePostDocument(document, route.postId, route.currentPage);
-                                const ok = await followPost({
-                                    postId: route.postId,
-                                    title: parsed.title,
-                                    author: parsed.opName,
-                                    authorUid: parsed.opUid,
-                                    fromCurrentPage: true
-                                });
-                                if (ok) ctx.ui.success?.("已关注帖子，有新回复时将自动通知");
-                            }
-                        } else if (act === "jump") {
-                            const cur = loadWatchMap()[route.postId];
-                            if (cur) navigateToWatchedPost(cur, { forceSameTab: true });
-                        } else if (act === "check") {
-                            btn.disabled = true;
-                            btn.textContent = "⏳ 检查中";
-                            const res = await checkSinglePost(route.postId, { silent: false });
-                            if (res?.rateLimited) ctx.ui.warning?.("触发限流，请稍后再试");
-                            else if (res?.added > 0) ctx.ui.success?.(`发现 ${res.added} 条新回复`);
-                            else if (res?.ok) ctx.ui.toast?.("暂无新回复");
-                            else ctx.ui.warning?.("检查失败，请稍后重试");
-                            renderPostWatchBar();
-                        } else if (act === "list") {
-                            openDrawer();
-                        }
-                    };
+                    bar.innerHTML = isWatched
+                        ? `<span class="nsx-watch-group is-watched">
+                                <button type="button" class="nsx-watch-seg nsx-watch-seg-main" data-act="toggle" title="${escHtml(toggleTitle)}">${ICON_BELL_ACTIVE}<span class="nsx-watch-seg-label">已关注</span></button>
+                                ${unread > 0 ? `<button type="button" class="nsx-watch-seg nsx-watch-seg-unread" data-act="jump" title="有 ${unread} 条新回复，点击直达">+${unread}</button>` : ""}
+                                <button type="button" class="nsx-watch-seg nsx-watch-seg-icon" data-act="check" title="${escHtml(checkTitle)}">${ICON_REFRESH}</button>
+                                <button type="button" class="nsx-watch-seg nsx-watch-seg-icon" data-act="list" title="${escHtml(listTitle)}">${ICON_LIST}${totalUnread > 0 ? `<span class="nsx-watch-seg-dot"></span>` : ""}</button>
+                           </span>`
+                        : `<span class="nsx-watch-group">
+                                <button type="button" class="nsx-watch-seg nsx-watch-seg-main" data-act="toggle" title="${escHtml(toggleTitle)}">${ICON_BELL}<span class="nsx-watch-seg-label">关注帖子</span></button>
+                           </span>`;
                 };
 
                 // ===== 列表页快捷关注按钮 =====
@@ -20057,7 +20177,7 @@ ${escapeDataForPrompt(payload)}
                         wrap.dataset.sig = stateSig;
 
                         wrap.innerHTML = `
-                            <button type="button" class="nsx-list-watch-btn${entry ? " is-watched" : ""}" title="${entry ? "已关注（点击取消关注）" : "关注此帖，有新回复时通知"}">${entry ? "🔔 已关注" : "🔔"}</button>
+                            <button type="button" class="nsx-list-watch-btn${entry ? " is-watched" : ""}" title="${entry ? "已关注（点击取消关注）" : "关注此帖，有新回复时通知"}">${entry ? `${ICON_BELL_ACTIVE}<span>已关注</span>` : ICON_BELL}</button>
                             ${entry && unread > 0 ? `<button type="button" class="nsx-list-watch-unread" title="有 ${unread} 条新回复，点击直达">+${unread}</button>` : ""}
                         `;
                         wrap.querySelector(".nsx-list-watch-btn").onclick = async (e) => {
@@ -20217,6 +20337,7 @@ ${escapeDataForPrompt(payload)}
 
                 if (ctx.isPost) {
                     ctx.watch("ul.comments .content-item", () => syncCurrentPostFromDOM({ isInitialLoad: false }), { debounce: 300 });
+                    ctx.watch(".nsk-post .nsk-content-meta-info", () => renderPostWatchBar(), { debounce: 150 });
                 }
                 ctx.watch(".post-list-item", (els) => renderListButtons(els), { debounce: 150 });
 
