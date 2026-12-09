@@ -1,4 +1,4 @@
-// MJJ - Unified Popup Controller (v1.4.9)
+// MJJ - Unified Popup Controller (v1.5.0)
 document.addEventListener("DOMContentLoaded", async () => {
   const container = document.getElementById("menu-container");
   const verBadge = document.getElementById("ver-badge");
