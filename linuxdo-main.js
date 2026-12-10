@@ -1,11 +1,11 @@
-// MJJ - Linux.do / IDCFlare Extension Content Script (v1.5.2)
+// MJJ - Linux.do / IDCFlare Extension Content Script (v1.6.0)
 (async function () {
   const gm = window.__NSX_GM__;
   if (gm && gm.ready) {
     try { await gm.ready; } catch {}
   }
   const {
-    GM_info = { script: { name: "MJJ", version: "1.5.2", namespace: "http://www.nodeseek.com/" } },
+    GM_info = { script: { name: "MJJ", version: "1.6.0", namespace: "http://www.nodeseek.com/" } },
     GM_getValue = (_k, d) => d,
     GM_setValue = () => {},
     GM_deleteValue = () => {},
@@ -39,7 +39,7 @@
   if (window.__MJJ_DISCOURSE_BOOTED__) return;
   window.__MJJ_DISCOURSE_BOOTED__ = true;
 
-  const VERSION = GM_info?.script?.version || "1.5.2";
+  const VERSION = GM_info?.script?.version || "1.6.0";
   const SETTINGS_KEY = "mjj_linuxdo_settings_v1";
 
   // ===== 工具函数 =====

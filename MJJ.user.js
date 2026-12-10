@@ -2,7 +2,7 @@
 // @name         MJJ
 // @description  用于增强 NodeSeek/DeepFlood/Linux.do/IDCFlare 论坛体验的用户脚本：提供自动签到、下拉加载、快速评论、内容过滤、低等级发帖模糊屏蔽、用户 AI 画像与交易分析、私信本地缓存与 WebDAV/R2 备份、多图床上传、浏览历史、Linux.do 历史已读列表、Callout 渲染、图片预览、快捷键等功能，并带可视化设置面板可自由开关配置。
 // @namespace    http://www.nodeseek.com/
-// @version      1.5.2
+// @version      1.6.0
 // @match        *://www.nodeseek.com/*
 // @match        *://www.deepflood.com/*
 // @match        *://linux.do/*
@@ -65,7 +65,7 @@
   if (window.__MJJ_DISCOURSE_BOOTED__) return;
   window.__MJJ_DISCOURSE_BOOTED__ = true;
 
-  const VERSION = GM_info?.script?.version || "1.5.2";
+  const VERSION = GM_info?.script?.version || "1.6.0";
   const SETTINGS_KEY = "mjj_linuxdo_settings_v1";
 
   // ===== 工具函数 =====
@@ -22326,8 +22326,19 @@ ${escapeDataForPrompt(payload)}
                         display: inline-flex; align-items: center; vertical-align: middle;
                         margin: 0 4px 0 0; line-height: 1; flex-shrink: 0;
                     }
-                    .nsx-post-watch-bar.is-fallback-block {
-                        display: flex; margin: 6px 0 8px;
+                    .nsx-watch-title-row {
+                        display: flex; align-items: flex-end; justify-content: space-between; gap: 12px;
+                        align-self: stretch; box-sizing: border-box;
+                    }
+                    .nsx-watch-title-row > :first-child {
+                        flex: 1 1 auto; min-width: 0; margin: 0 !important;
+                    }
+                    .nsx-watch-title-row > :first-child h1 {
+                        margin: 0 !important;
+                    }
+                    .nsx-post-watch-bar.is-title-end {
+                        display: inline-flex; align-items: center; flex-shrink: 0;
+                        margin: 0 0 3px 0;
                     }
                     .nsx-watch-group {
                         display: inline-flex; align-items: stretch; height: 22px; box-sizing: border-box;
@@ -22396,6 +22407,8 @@ ${escapeDataForPrompt(payload)}
                     .nsx-mobile .nsx-watch-group { height: 18px; }
                     .nsx-mobile .nsx-watch-seg { padding: 0 4px; font-size: 10px; gap: 2px; }
                     .nsx-mobile .nsx-watch-seg-label { display: none; }
+                    .nsx-mobile .nsx-watch-title-row { gap: 8px; }
+                    .nsx-mobile .nsx-post-watch-bar.is-title-end { margin-bottom: 2px; }
 
                     .nsx-list-watch-wrap {
                         display: inline-flex; align-items: center; gap: 4px;
@@ -22838,11 +22851,22 @@ ${escapeDataForPrompt(payload)}
                 window.__nsxPanelCtrl ||= {};
                 window.__nsxPanelCtrl.watch = { close: closeDrawer, isOpen: () => drawerState.open };
 
-                // ===== 帖子详情页关注操作栏（对齐楼主 meta 右侧操作区） =====
+                // ===== 帖子详情页关注操作栏（对齐楼主 meta 右侧操作区；无楼主区时对齐标题末行行尾） =====
+                const unwrapTitleRow = () => {
+                    const row = document.querySelector(".nsx-watch-title-row");
+                    if (!row) return;
+                    const titleHost = row.firstElementChild;
+                    if (titleHost && titleHost.id !== "nsx-post-watch-bar") {
+                        row.before(titleHost);
+                    }
+                    row.remove();
+                };
+
                 const mountPostWatchBar = (bar) => {
                     const opMeta = $(".nsk-post .nsk-content-meta-info");
                     if (opMeta) {
-                        bar.classList.remove("is-fallback-block");
+                        bar.classList.remove("is-title-end");
+                        bar.style.marginBottom = "";
                         const floorWrapper = opMeta.querySelector(".floor-link-wrapper");
                         if (floorWrapper) {
                             const relWrap = floorWrapper.querySelector(".nsx-relation-btn-wrap");
@@ -22853,6 +22877,7 @@ ${escapeDataForPrompt(payload)}
                             } else if (bar.parentElement !== floorWrapper || floorWrapper.firstElementChild !== bar) {
                                 floorWrapper.prepend(bar);
                             }
+                            unwrapTitleRow();
                             return true;
                         }
                         const anchor = opMeta.querySelector(".nsx-relation-btn-wrap")
@@ -22862,16 +22887,39 @@ ${escapeDataForPrompt(payload)}
                             if (bar.parentElement !== anchor.parentElement || bar.nextElementSibling !== anchor) {
                                 anchor.before(bar);
                             }
+                            unwrapTitleRow();
                             return true;
                         }
                         if (bar.parentElement !== opMeta) opMeta.appendChild(bar);
+                        unwrapTitleRow();
                         return true;
                     }
                     const titleEl = $(".nsk-post h1, .post-content-title, h1");
                     const titleHost = titleEl?.closest?.(".post-title") || titleEl;
                     if (titleHost) {
-                        bar.classList.add("is-fallback-block");
-                        if (bar.previousElementSibling !== titleHost) titleHost.after(bar);
+                        bar.classList.add("is-title-end");
+                        let row = titleHost.parentElement?.classList?.contains("nsx-watch-title-row")
+                            ? titleHost.parentElement
+                            : null;
+                        if (!row) {
+                            row = document.createElement("div");
+                            row.className = "nsx-watch-title-row";
+                            const csHost = getComputedStyle(titleHost);
+                            const csTitle = titleEl && titleEl !== titleHost ? getComputedStyle(titleEl) : null;
+                            const mt = Math.max(parseFloat(csHost.marginTop) || 0, parseFloat(csTitle?.marginTop) || 0);
+                            const mb = Math.max(parseFloat(csHost.marginBottom) || 0, parseFloat(csTitle?.marginBottom) || 0);
+                            if (mt > 0) row.style.marginTop = `${mt}px`;
+                            if (mb > 0) row.style.marginBottom = `${mb}px`;
+                            if (csHost.marginLeft && csHost.marginLeft !== "0px") row.style.marginLeft = csHost.marginLeft;
+                            if (csHost.marginRight && csHost.marginRight !== "0px") row.style.marginRight = csHost.marginRight;
+                            const pb = parseFloat(csHost.paddingBottom) || 0;
+                            bar.style.marginBottom = pb > 0 ? `${3 + pb}px` : "";
+                            titleHost.before(row);
+                            row.appendChild(titleHost);
+                        }
+                        if (bar.parentElement !== row || bar.previousElementSibling !== titleHost) {
+                            row.appendChild(bar);
+                        }
                         return true;
                     }
                     return false;
@@ -22883,6 +22931,7 @@ ${escapeDataForPrompt(payload)}
                     const existing = document.getElementById("nsx-post-watch-bar");
                     if (!getCfg().enabled) {
                         existing?.remove();
+                        unwrapTitleRow();
                         return;
                     }
 
@@ -23208,6 +23257,7 @@ ${escapeDataForPrompt(payload)}
                         stopPoller();
                         closeDrawer();
                         document.getElementById("nsx-post-watch-bar")?.remove();
+                        unwrapTitleRow();
                         $$(".nsx-list-watch-wrap").forEach((n) => n.remove());
                         trigger?.remove();
                         trigger = null;
