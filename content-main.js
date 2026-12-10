@@ -1,11 +1,11 @@
-// MJJ - Extension Main Content Script (v1.5.1)
+// MJJ - Extension Main Content Script (v1.5.2)
 (async function() {
   const gm = window.__NSX_GM__;
   if (gm && gm.ready) {
     try { await gm.ready; } catch {}
   }
   const {
-    GM_info = { script: { name: "MJJ", version: "1.5.1", namespace: "http://www.nodeseek.com/" } },
+    GM_info = { script: { name: "MJJ", version: "1.5.2", namespace: "http://www.nodeseek.com/" } },
     GM_getValue = (_k, d) => d,
     GM_setValue = () => {},
     GM_deleteValue = () => {},
