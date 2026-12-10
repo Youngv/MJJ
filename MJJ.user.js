@@ -19775,15 +19775,13 @@ ${escapeDataForPrompt(payload)}
                 const updateTopBadge = () => {
                     if (!badgeEl) return;
                     const { count, unreadCount } = getWatchStats();
-                    if (unreadCount > 0) {
-                        badgeEl.textContent = unreadCount > 99 ? "99+" : String(unreadCount);
-                        badgeEl.classList.add("is-visible");
-                        if (trigger) trigger.title = `关注帖子 (${count} 帖 · ${unreadCount} 条新回复)`;
-                    } else {
-                        badgeEl.textContent = "";
-                        badgeEl.classList.remove("is-visible");
-                        if (trigger) trigger.title = count > 0 ? `关注帖子 (${count} 帖)` : "关注帖子与新回复通知";
-                    }
+                    const nextText = unreadCount > 0 ? (unreadCount > 99 ? "99+" : String(unreadCount)) : "";
+                    const nextTitle = unreadCount > 0
+                        ? `关注帖子 (${count} 帖 · ${unreadCount} 条新回复)`
+                        : (count > 0 ? `关注帖子 (${count} 帖)` : "关注帖子与新回复通知");
+                    if (badgeEl.textContent !== nextText) badgeEl.textContent = nextText;
+                    badgeEl.classList.toggle("is-visible", unreadCount > 0);
+                    if (trigger && trigger.title !== nextTitle) trigger.title = nextTitle;
                 };
 
                 const updateDrawerStatusText = (customText = "") => {
@@ -20105,12 +20103,17 @@ ${escapeDataForPrompt(payload)}
                             } else if (act === "check") {
                                 btn.disabled = true;
                                 btn.classList.add("is-spinning");
-                                const res = await checkSinglePost(curRoute.postId, { silent: false });
-                                if (res?.rateLimited) ctx.ui.warning?.("触发限流，请稍后再试");
-                                else if (res?.added > 0) ctx.ui.success?.(`发现 ${res.added} 条新回复`);
-                                else if (res?.ok) ctx.ui.toast?.("暂无新回复");
-                                else ctx.ui.warning?.("检查失败，请稍后重试");
-                                renderPostWatchBar();
+                                try {
+                                    const res = await checkSinglePost(curRoute.postId, { silent: false });
+                                    if (res?.rateLimited) ctx.ui.warning?.("触发限流，请稍后再试");
+                                    else if (res?.added > 0) ctx.ui.success?.(`发现 ${res.added} 条新回复`);
+                                    else if (res?.ok) ctx.ui.toast?.("暂无新回复");
+                                    else ctx.ui.warning?.("检查失败，请稍后重试");
+                                } finally {
+                                    btn.disabled = false;
+                                    btn.classList.remove("is-spinning");
+                                    renderPostWatchBar();
+                                }
                             } else if (act === "list") {
                                 drawerState.open ? closeDrawer() : openDrawer();
                             }
@@ -20135,16 +20138,29 @@ ${escapeDataForPrompt(payload)}
                     const checkTitle = `立即检查新回复（${statusTip}）`;
                     const listTitle = totalUnread > 0 ? `打开关注列表（共 ${totalUnread} 条未读）` : "打开关注列表";
 
-                    bar.innerHTML = isWatched
-                        ? `<span class="nsx-watch-group is-watched">
-                                <button type="button" class="nsx-watch-seg nsx-watch-seg-main" data-act="toggle" title="${escHtml(toggleTitle)}">${ICON_BELL_ACTIVE}<span class="nsx-watch-seg-label">已关注</span></button>
-                                ${unread > 0 ? `<button type="button" class="nsx-watch-seg nsx-watch-seg-unread" data-act="jump" title="有 ${unread} 条新回复，点击直达">+${unread}</button>` : ""}
-                                <button type="button" class="nsx-watch-seg nsx-watch-seg-icon" data-act="check" title="${escHtml(checkTitle)}">${ICON_REFRESH}</button>
-                                <button type="button" class="nsx-watch-seg nsx-watch-seg-icon" data-act="list" title="${escHtml(listTitle)}">${ICON_LIST}${totalUnread > 0 ? `<span class="nsx-watch-seg-dot"></span>` : ""}</button>
-                           </span>`
-                        : `<span class="nsx-watch-group">
-                                <button type="button" class="nsx-watch-seg nsx-watch-seg-main" data-act="toggle" title="${escHtml(toggleTitle)}">${ICON_BELL}<span class="nsx-watch-seg-label">关注帖子</span></button>
-                           </span>`;
+                    const stateSig = `${route.postId}:${isWatched ? 1 : 0}:${unread}:${totalUnread > 0 ? 1 : 0}`;
+                    if (bar.dataset.sig !== stateSig || !bar.firstElementChild) {
+                        bar.dataset.sig = stateSig;
+                        bar.innerHTML = isWatched
+                            ? `<span class="nsx-watch-group is-watched">
+                                    <button type="button" class="nsx-watch-seg nsx-watch-seg-main" data-act="toggle" title="${escHtml(toggleTitle)}">${ICON_BELL_ACTIVE}<span class="nsx-watch-seg-label">已关注</span></button>
+                                    ${unread > 0 ? `<button type="button" class="nsx-watch-seg nsx-watch-seg-unread" data-act="jump" title="有 ${unread} 条新回复，点击直达">+${unread}</button>` : ""}
+                                    <button type="button" class="nsx-watch-seg nsx-watch-seg-icon" data-act="check" title="${escHtml(checkTitle)}">${ICON_REFRESH}</button>
+                                    <button type="button" class="nsx-watch-seg nsx-watch-seg-icon" data-act="list" title="${escHtml(listTitle)}">${ICON_LIST}${totalUnread > 0 ? `<span class="nsx-watch-seg-dot"></span>` : ""}</button>
+                               </span>`
+                            : `<span class="nsx-watch-group">
+                                    <button type="button" class="nsx-watch-seg nsx-watch-seg-main" data-act="toggle" title="${escHtml(toggleTitle)}">${ICON_BELL}<span class="nsx-watch-seg-label">关注帖子</span></button>
+                               </span>`;
+                    } else {
+                        const toggleBtn = bar.querySelector('[data-act="toggle"]');
+                        if (toggleBtn && toggleBtn.title !== toggleTitle) toggleBtn.title = toggleTitle;
+                        if (isWatched) {
+                            const checkBtn = bar.querySelector('[data-act="check"]');
+                            if (checkBtn && checkBtn.title !== checkTitle) checkBtn.title = checkTitle;
+                            const listBtn = bar.querySelector('[data-act="list"]');
+                            if (listBtn && listBtn.title !== listTitle) listBtn.title = listTitle;
+                        }
+                    }
                 };
 
                 // ===== 列表页快捷关注按钮 =====
@@ -20277,9 +20293,11 @@ ${escapeDataForPrompt(payload)}
                         saveWatchMap(map, false);
                         broadcastMsg("UPDATE", { postId: route.postId });
                     }
-                    renderPostWatchBar();
-                    updateTopBadge();
-                    if (drawerState.open) renderDrawer();
+                    if (changed || isInitialLoad) {
+                        renderPostWatchBar();
+                        updateTopBadge();
+                        if (drawerState.open) renderDrawer();
+                    }
                 };
 
                 const highlightHashFloorIfNeeded = () => {
