@@ -217,12 +217,12 @@
       border: 1px solid #334155;
     }
     .quick-links {
-      display: flex;
-      gap: 8px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
       margin-top: 10px;
     }
     .quick-link {
-      flex: 1;
       text-align: center;
       padding: 8px 0;
       border-radius: 8px;
@@ -245,7 +245,7 @@
       <div class="logo-box">MJJ</div>
       <div class="brand-text">
         <span class="brand-title">MJJ 控制中心</span>
-        <span class="brand-sub">NodeSeek & DeepFlood 全能套件</span>
+        <span class="brand-sub" id="brand-sub">NodeSeek / DeepFlood / Linux.do 套件</span>
       </div>
     </div>
     <span class="badge" id="ver-badge">v1.5.2</span>

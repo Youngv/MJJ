@@ -85,7 +85,9 @@ function ensureSessionOriginRule() {
               "nodeseek.com",
               "nodeseek.org",
               "deepflood.com",
-              "nodeimage.com"
+              "nodeimage.com",
+              "linux.do",
+              "idcflare.com"
             ],
             resourceTypes: ["xmlhttprequest"]
           }

@@ -2,8 +2,9 @@
 (function () {
   "use strict";
 
-  const STORAGE_PREFIX = "nsx_gm:";
-  const MIRROR_LS_KEY = "__nsx_ext_gm_mirror_v1__";
+  const isDiscourseHost = /^(linux\.do|idcflare\.com)$/i.test(location.hostname);
+  const STORAGE_PREFIX = isDiscourseHost ? "mjj_ld_gm:" : "nsx_gm:";
+  const MIRROR_LS_KEY = isDiscourseHost ? "__mjj_ld_ext_gm_mirror_v1__" : "__nsx_ext_gm_mirror_v1__";
 
   const resourceUrls = {
     highlightStyle: chrome.runtime.getURL("vendor/atom-one-light.min.css"),

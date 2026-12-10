@@ -2,7 +2,8 @@
 (function () {
   "use strict";
 
-  const MIRROR_LS_KEY = "__nsx_ext_gm_mirror_v1__";
+  const isDiscourseHost = /^(linux\.do|idcflare\.com)$/i.test(location.hostname);
+  const MIRROR_LS_KEY = isDiscourseHost ? "__mjj_ld_ext_gm_mirror_v1__" : "__nsx_ext_gm_mirror_v1__";
   const storeMap = new Map();
   const valueListeners = new Map(); // id -> { key, fn }
   let listenerSeq = 1;
@@ -163,6 +164,8 @@
         else if (d.action === "triggerTopDrawer") rt.triggerTopDrawer?.(d.drawer);
         else if (d.action === "toggleSignIn") rt.toggleSignIn?.();
         else if (d.action === "toggleNewTab") rt.toggleNewTab?.();
+        else if (d.action === "toggleReadHistory") rt.toggleReadHistory?.();
+        else if (d.action === "refreshReadHistory") rt.refreshReadHistory?.();
         else if (d.action === "runChatBackupNow") rt.runChatBackupNow?.();
         else if (d.action === "exportFullConfig") rt.exportFullConfig?.();
         else if (d.action === "importFullConfig") rt.importFullConfig?.();

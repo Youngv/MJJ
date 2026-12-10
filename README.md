@@ -1,11 +1,12 @@
-# MJJ (NodeSeek / DeepFlood 全能浏览器插件 & 油猴脚本)
+# MJJ (NodeSeek / DeepFlood / Linux.do 全能浏览器插件 & 油猴脚本)
 
 > 📌 **脚本来源致谢（整合自以下开源脚本）**：
 > - **Nodeseek Pro**: <https://greasyfork.org/zh-CN/scripts/567109-nodeseek-pro>
 > - **nodeseek-ai-profile**: <https://github.com/yellow13441/nodeseek-ai-profile>
 > - **ns-df-chat-backup**: <https://github.com/likesrt/ns-df-chat-backup>
+> - **linuxdo-scripts**: <https://github.com/anghunk/linuxdo-scripts>
 
-集成以下四大核心能力与全新重构的 **MJJ 控制中心**（同时支持 **Chrome / Edge Manifest V3 浏览器插件** 与 **Tampermonkey 油猴脚本**）：
+集成以下核心能力与 **MJJ 控制中心**（同时支持 **Chrome / Edge Manifest V3 浏览器插件** 与 **Tampermonkey 油猴脚本**）：
 
 1. **🎛️ 全新重构「MJJ 控制中心」(v1.5.2)**：
    - **三处快捷唤起**：论坛顶部导航栏右侧 `⚙️` 图标、快捷键 `Alt + M`、浏览器插件 Popup 面板 / 油猴菜单。
@@ -15,6 +16,7 @@
 2. **🛡️ 低等级账号发帖模糊屏蔽 (`blockLowLevelPosts`)**：自动识别列表页低等级楼主（默认 `< Lv 2`，支持 `Lv 1 ~ Lv 6` 自定义）并对帖子做高斯模糊弱化处理，**鼠标移动上去立即恢复清晰可见**（支持切换模糊/折叠/隐藏及调节模糊像素）。
 3. **🤖 用户 AI 画像与深度交易分析 (`nodeseek-ai-profile` v2.8.1)**：支持 DeepSeek / OpenAI / OpenAI-Compatible 多供应商用户画像、历史交易深挖、管理记录速查、多图床分享与长任务跨刷新运行。
 4. **💬 NS-DF 私信本地缓存与云备份 (`ns-df-chat-backup` v2.0.0)**：私信对话自动缓存至本地 IndexedDB，并支持在任意页面直接打开 WebDAV / Cloudflare R2 备份设置与历史私信记录。
+5. **🕘 Linux.do / IDCFlare 历史已读列表 (`linuxdo-scripts`)**：贴合 Discourse 原站浅色/深色与主题配色，在顶部导航栏提供历史已读下拉列表（调用 `/read.json`），支持实时关键词筛选、有新回复筛选、分页加载更多、自定义默认条数与跳转楼层，并内置模块化扩展设置面板（`Alt + M` 或导航栏齿轮图标）便于后续继续集成其他功能。
 
 ---
 

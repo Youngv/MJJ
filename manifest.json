@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "MJJ",
   "version": "1.5.2",
-  "description": "NodeSeek / DeepFlood 全能增强插件：集成自动签到、快捷回复、低等级发帖模糊屏蔽、用户 AI 画像与深度交易分析、多图床上传、私信本地缓存与 WebDAV/R2 备份。",
+  "description": "NodeSeek / DeepFlood / Linux.do / IDCFlare 全能增强插件：集成自动签到、快捷回复、低等级发帖模糊屏蔽、用户 AI 画像与深度交易分析、多图床上传、私信本地缓存与 WebDAV/R2 备份、Linux.do 历史已读列表。",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -42,7 +42,9 @@
     {
       "matches": [
         "*://www.nodeseek.com/*",
-        "*://www.deepflood.com/*"
+        "*://www.deepflood.com/*",
+        "*://linux.do/*",
+        "*://idcflare.com/*"
       ],
       "js": [
         "content-bridge.js"
@@ -53,7 +55,9 @@
     {
       "matches": [
         "*://www.nodeseek.com/*",
-        "*://www.deepflood.com/*"
+        "*://www.deepflood.com/*",
+        "*://linux.do/*",
+        "*://idcflare.com/*"
       ],
       "js": [
         "gm-shim-main.js"
@@ -73,6 +77,17 @@
       ],
       "run_at": "document_idle",
       "world": "MAIN"
+    },
+    {
+      "matches": [
+        "*://linux.do/*",
+        "*://idcflare.com/*"
+      ],
+      "js": [
+        "linuxdo-main.js"
+      ],
+      "run_at": "document_idle",
+      "world": "MAIN"
     }
   ],
   "web_accessible_resources": [
@@ -83,7 +98,9 @@
       ],
       "matches": [
         "*://www.nodeseek.com/*",
-        "*://www.deepflood.com/*"
+        "*://www.deepflood.com/*",
+        "*://linux.do/*",
+        "*://idcflare.com/*"
       ]
     }
   ]
